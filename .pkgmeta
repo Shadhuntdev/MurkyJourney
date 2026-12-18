@@ -1,0 +1,18 @@
+package-as: MurkyJourney
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - Images
+  - scripts
+  - tests
+  - dist
+  - README.md
+  - AGENTS.md
+  - COMPATIBILITY.md
+  - Assets/README.md
+  - build.bat
+  - buildRelease.ps1
+  - MurkyJourney.code-workspace

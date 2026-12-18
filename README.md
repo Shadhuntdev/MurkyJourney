@@ -1,0 +1,132 @@
+# MurkyJourney
+
+<img src="Images/logo.png" alt="Murky's Journey logo" width="200">
+
+A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby murloc, up a night sky full of floating targets, using only your mouse. It is inspired by the vertical bell-climbing genre of classic browser games, and all the art is original.
+
+![Simulated in-game frame](Images/gameplay_simulated.png)
+
+*This frame was put together outside the game from the renderer's real positions and sizes (see `tests/addon_test.lua`). It is not a screenshot of the WoW client.*
+
+## How to play
+
+- Open the game with `/murkyjourney` and press **Start Game**.
+- Move the **mouse** left and right: Murky follows the cursor smoothly and runs toward it (it turns around to face where it moves). You don't need to press any button.
+- Touching a **target** (for now, a white circle) bounces Murky up. The n-th target is worth n × 10 points (10, 20, 30, …). Each bounce is just high enough to land on the second target above (so you can skip one) but never reaches the third, however close together they are, and long enough to cross the whole field when a target is on the other side.
+- Catching a **whelp** (a baby dragon flying across the screen) doubles your score (×2) and bounces you up, like a target.
+- Murky starts standing on the snow: **click** the play field to make the first jump. Before the first target you can land and jump again. After that, if it misses the targets and falls out of the screen, it falls all the way back to the start (faster and faster) and the game ends when it lands.
+- At the top of each jump Murky hangs in the air for a moment before it starts to fall.
+- On the results screen Murky can still walk on the snow, following the mouse.
+- The higher you climb, the smaller the targets get, the farther apart they are and the more they sway.
+
+Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or entering combat pauses the game.
+
+## Installation
+
+1. Download `MurkyJourney-x.y.z.zip` from `dist/`, or build it with `build.bat`.
+2. Extract it into your client's AddOns folder, so that you get `...\Interface\AddOns\MurkyJourney\MurkyJourney.toc`:
+   - Retail: `World of Warcraft\_retail_\Interface\AddOns\`
+   - WoW Forever: the `Interface\AddOns\` folder of your Forever installation
+3. Restart the game, or run `/reload` if it was already running.
+
+To install from this repository without building, copy the whole folder. Only `MurkyJourney.toc`, the `.lua` files and `Assets/*.tga` are needed in game.
+
+## Commands
+
+| Command | Action |
+|---|---|
+| `/murkyjourney` (or `/murky`) | Open or close the game |
+| `/murkyjourney show` / `hide` | Open / close |
+| `/murkyjourney scale 0.8` | Window scale (0.5 – 1.5), useful at low resolutions |
+| `/murkyjourney center` | Move the window back to the center |
+| `/murkyjourney resetrecord` | Delete your record |
+
+In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, and it keeps its position and scale between sessions.
+
+## Saved data
+
+`MurkyJourneyDB` (SavedVariables, per account) stores:
+- the best score and the height, targets and whelps of that game,
+- the highest height ever reached,
+- the number of games played,
+- the window position and scale.
+
+## Project layout
+
+```
+MurkyJourney/
+├── MurkyJourney.toc            manifest (Retail + Forever)
+├── MurkyJourney.lua            entry point: SavedVariables, slash commands, the single OnUpdate
+├── Locales.lua               English / Spanish strings
+├── Compatibility/
+│   ├── ClientDetection.lua   detects the client flavor (retail, forever, classic…)
+│   └── API.lua               wrappers for APIs that differ between clients
+├── Core/                     game engine, pure Lua 5.1 with no WoW API
+│   ├── Config.lua            all tuning constants
+│   ├── Physics.lua           gravity, impulses, mouse following
+│   ├── Collision.lua         AABB tests
+│   ├── Camera.lua            vertical camera
+│   ├── PlatformManager.lua   target generation (always reachable), sway, recycling
+│   ├── WhelpManager.lua      whelps (x2)
+│   ├── ScoreManager.lua      score, stats, record
+│   └── Engine.lua            state machine and fixed-step simulation
+├── UI/
+│   ├── Widgets.lua           the addon's own fonts, borders and buttons
+│   ├── MainWindow.lua        window, header, HUD strip, clipped play field
+│   ├── HUD.lua               score bar
+│   ├── GameRenderer.lua      texture pools, parallax, snow, animations
+│   └── Menu.lua              start, pause and results screens
+├── Assets/                   original sprites (32-bit TGA), see Assets/README.md
+├── Images/                   logo, README pictures and design sheets (not packaged)
+├── scripts/
+│   ├── build-assets.py       generates every sprite (pure Python, no dependencies)
+│   ├── murky-profile.py      Murky in profile: the in-game sprites
+│   ├── murky-concepts.py     Murky design sheets and the logo bust
+│   ├── deploy.ps1            copies the addon into the Retail and Forever AddOns folders
+│   └── run-tests.py          runs tests/*.lua with an embedded Lua 5.1 (lupa)
+├── tests/
+│   ├── core_test.lua         engine tests (reachability, difficulty, FPS independence…)
+│   └── addon_test.lua        whole addon on a mocked WoW API
+├── .github/workflows/release.yml  packages and uploads a release when a vX.Y.Z tag is pushed
+├── build.bat / buildRelease.ps1   local zip build into dist/
+├── CHANGELOG.md              changes (Keep a Changelog)
+├── COMPATIBILITY.md          verified clients and known limitations
+├── AGENTS.md                 rules for AI coding agents
+└── LICENSE                   MIT
+```
+
+### Main design decisions
+
+- **The engine does not depend on the client.** `Core/` uses no WoW API, so it runs the same on every client and can be tested outside the game. All client differences live in `Compatibility/`.
+- **Frame-rate independent.** The game runs physics at a fixed 1/120 s step. Each frame's elapsed time is added to an accumulator, and a hitch counts as 0.25 s at most. The tests check that 30 FPS and 240 FPS give the same path.
+- **One OnUpdate.** It sits on the game window, so it stops on its own when the window is hidden.
+- **No objects created while playing.** Targets and whelps are reused tables, and the renderer uses fixed texture pools that it only moves and shows or hides. The addon builds its window the first time the game is opened.
+- **Mouse and UI scale.** The cursor position is `GetCursorPosition() / field:GetEffectiveScale() - field:GetLeft()`, so it stays correct with any UI scale and any window scale.
+- **Varied but always reachable.** Targets follow random patterns (scattered, zigzag, stairs, full-width jump, optional forks) that change every few targets. Each bounce aims two targets up (`Engine:BounceSpeed`). A target is never higher than the strongest bounce can reach twice in a row (`PlatformManager.MaxGap`), never farther sideways than Murky can travel during the lowest bounce toward it (`PlatformManager.HorizontalReach`), and never straight above the previous one.
+- **Camera on the last target.** The camera rests on the last target hit, so the targets ahead are visible and the one you fall back onto never leaves the screen.
+
+## Development
+
+```
+python scripts/build-assets.py --preview   # regenerate Assets/*.tga (+ Images/assets_preview.png)
+pip install lupa
+python scripts/run-tests.py                # Lua 5.1 tests
+build.bat                                  # dist/MurkyJourney-<version>.zip
+powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1   # copy to the Retail and Forever AddOns folders
+```
+
+`scripts/deploy.ps1` copies the files the game needs into `C:\Blizzard\World of Warcraft\_retail_\Interface\AddOns\MurkyJourney` and `..._forever_\...`, the same way TooltipExtraData is kept there: plain copies, no links. It also removes files that are no longer part of the addon. Use `-WowRoot` or `-Flavors` for other installs. After deploying, `/reload` is enough for `.lua`/`.tga` changes; restart the client if the TOC changed or files were added. `MurkyJourney.code-workspace` opens the repository and both installed copies.
+
+Change gameplay values in `Core/Config.lua`, then run the tests again (the core tests use a bot that must keep climbing on every seed).
+
+## Releasing
+
+The same as TooltipExtraData: `.github/workflows/release.yml` runs the BigWigs packager when you push a tag `vX.Y.Z`. To upload to CurseForge, add `## X-Curse-Project-ID` to the TOC and the `CF_API_KEY` secret. `.pkgmeta` leaves the development files out of the package.
+
+The project logo is `Images/logo.png` (512×512 PNG): use it as the CurseForge project avatar. In the game, the addon list icon (`## IconTexture` in the TOC) is `Assets/logo_icon.tga` (128×128): the same badge with only Murky's face, because the text cannot be read at 16-20 px. Both come from `logo()` in `scripts/build-assets.py`; the lettering is drawn by the script, no font file is used. The character in the logo uses Murky's new design from `scripts/murky-concepts.py` (the game sprites use the side view in `scripts/murky-profile.py`).
+
+## License
+
+[MIT](LICENSE). The code and all the art in this repository are original and covered by that license.
+
+Murky, murlocs, whelps and World of Warcraft are trademarks of Blizzard Entertainment, Inc. This is a fan-made addon, not made, endorsed or supported by Blizzard.

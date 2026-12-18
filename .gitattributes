@@ -1,0 +1,11 @@
+# Text files: LF in the repository
+* text=auto eol=lf
+
+# Windows scripts keep CRLF
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaries
+*.tga binary
+*.png binary
+*.zip binary

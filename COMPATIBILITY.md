@@ -1,0 +1,67 @@
+# Compatibility and known limitations
+
+## Clients
+
+| Client | Interface | In the TOC | Status |
+|---|---|---|---|
+| Retail (Midnight 12.1.7) | 120107 | yes | Target. Not yet tested in the game client (see below). |
+| Retail PTR 12.2.0 | 120200 | yes | Target. Not yet tested in the game client. |
+| WoW Forever 1.60.x | 16001 | yes | Target. Not yet tested in the game client. |
+| Classic Era 1.15.x | 115xx | **no** | Detected as `classic_era`. Not declared because it has not been tested. |
+| Classic Progression (TBC–MoP Classic) | 20000–59999 | **no** | Detected as `classic_progression`. Not declared. |
+
+The interface numbers are the ones TooltipExtraData 1.7.2 uses and loads with on Retail and Forever (December 2026).
+
+If the addon is force-loaded on a client that is not declared ("Load out of date AddOns"), it still works and prints a one-time warning in the chat.
+
+### Adding a Classic client
+
+The code already avoids APIs that those clients might lack (see the table below). To add one, check that client's interface number in game with `/dump select(4, GetBuildInfo())`, add it to `## Interface:` (comma-separated, as in the TOC now), run through the "In-game checks" below on that client, and add the flavor to `Client.SUPPORTED` in `Compatibility/ClientDetection.lua`.
+
+## WoW API used and fallbacks
+
+| API | Use | If missing |
+|---|---|---|
+| `CreateFrame`, `CreateTexture`, `CreateFontString`, `SetScript("OnUpdate")` | everything | available in every client |
+| `GetCursorPosition`, `GetEffectiveScale`, `GetLeft` | mouse control | available in every client |
+| `Texture:SetColorTexture` | solid colors | `SetTexture(r, g, b, a)` |
+| `Texture:SetGradient(orient, ColorMixin, ColorMixin)` (10.0+) | gradients | `SetGradientAlpha` (older clients) |
+| `Frame:SetClipsChildren` | clip sprites to the field | the renderer hides Murky once it leaves the field; other sprites may stick out up to half their size at the edges |
+| `Frame:SetDontSavePosition` | don't save the position in layout-local.txt | the client may also save the position (harmless) |
+| `UISpecialFrames` | close with Escape | Escape does not close the window |
+| `PlaySound(SOUNDKIT…)` | button click | silent (`pcall`) |
+| `## AddonCompartmentFunc` | Retail minimap AddOns menu | ignored by other clients |
+
+The game does not use protected functions, does not modify Blizzard frames and does not act on the character. It only reads the cursor position.
+
+## What has been verified (outside the game)
+
+Run with `python scripts/run-tests.py` (embedded Lua 5.1):
+
+- **Engine (`tests/core_test.lua`, 121 checks):** in 650+ bounces Murky never reaches the third target up (it stays 13+ px below touching it), and every bounce reaches the second one; the take-off ramps up smoothly; the run waits on the snow until a click, and before the first target you can land and jump again; the jump curve used by the generator matches the simulation; generated targets are always within reach (30 seeds, a bot climbs 120+ targets in 240 s without falling); one bounce can skip a target (a bot skipping on purpose did it 755 times) and cross the full field width; placement uses all four patterns, spreads targets over the field and always needs some sideways movement; optional fork targets appear; targets get smaller with height (0.97 → 0.65); whelps can be caught and double the score; missing the targets starts a fall that keeps speeding up, lands back at the start within the time limits and then ends the game; afterwards Murky walks on the snow with the idle animation; the same path at 30 and 240 FPS; a 5 s hitch simulates at most 0.25 s; pausing freezes the simulation; record logic; targets are only recycled where the camera can no longer go back; the camera keeps Murky on screen (26–86% of the field height while climbing).
+- **Whole addon on a mocked API (`tests/addon_test.lua`, 54 checks):** loads in TOC order on Retail (120107), Forever (16001) and as "unsupported" Classic Era (11507); SavedVariables are created; `/murkyjourney` opens the window; every texture path exists; the start screen; Murky follows the cursor with a 0.8 effective UI scale; the field is clipped; the Escape registration; the Restart button; no automatic jump at the start, the click-to-jump hint, a click on the field jumps (no double jump in the air); after a miss Murky falls back to the start before the results, and walks on the snow on the results screen; hiding the window pauses, no simulation while hidden, the pause screen appears when shown again; combat pauses; game over shows results and saves the record; the record is kept after a simulated `/reload`; an old record that still says "birds" is migrated to "whelps"; slash commands; **no frames, textures or font strings are created during a game**.
+- **Visual composition:** `Images/gameplay_simulated.png` is built from the renderer's real draw data.
+- **Lua 5.1 syntax:** every file is loaded by a real Lua 5.1.
+
+## Needs the real client (still to do)
+
+These can't be checked outside WoW, so they haven't been tested yet:
+
+1. The addon appears in the AddOns list and loads with no Lua errors (use BugSack/BugGrabber or `/console scriptErrors 1`) on Retail and on Forever.
+2. The TGA textures show with transparency and no edges (they are 32-bit, power-of-two sizes, uncompressed, bottom-left origin).
+3. Fonts and outlines (`STANDARD_TEXT_FONT`, `OUTLINE` / `THICKOUTLINE`) look right, including Spanish characters (á, é, ñ, ¡).
+4. Real mouse control at several UI scales (`/console uiScale`) and with `/murkyjourney scale 0.7`.
+5. `SetClipsChildren`: targets and whelps are cut cleanly at the field edges.
+6. Escape closes the window and the game pauses; showing it again shows the pause screen.
+7. Entering combat with the game open pauses it.
+8. The record is still there after `/reload` and after logging out.
+9. Performance: `/fps` with the game open and closed. It should make no difference with the window closed (no OnUpdate runs).
+10. Retail: the addon compartment entry opens the game.
+
+## Known limitations
+
+- **No sound effects** (out of scope for this first demo): only a UI click on the buttons.
+- **The window is not resizable.** Use `/murkyjourney scale`.
+- **The record is per account** (SavedVariables), not per character.
+- On a client without `SetClipsChildren` (none of the target clients), sprites can stick out a little at the field edges.
+- The game pauses when combat starts but does not hide the window. Close it with Escape if you need the space.

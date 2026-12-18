@@ -1,0 +1,397 @@
+--[[
+  MurkyJourney - Core/Engine.lua
+
+  Game state machine and simulation loop (no WoW API).
+
+  States: "menu" -> "playing" <-> "paused" -> "gameover" -> "playing" ...
+  ("gameover" still takes Update(): Murky walks on the snow after the mouse.)
+
+  While playing:
+    - A run starts with Murky standing on the snow; it only jumps when
+      the player clicks (engine:Jump()). Until the first target, landing on
+      the snow puts it back on its feet, ready for another click.
+    - Falling out of the bottom of the view does not end the run at once:
+      Murky falls (faster and faster) all the way back to the start,
+      and the run ends when it lands (self.falling).
+
+  The UI calls engine:Update(elapsed, cursorX) from its single OnUpdate.
+  The engine accumulates the elapsed time and advances the world in fixed
+  STEP increments, so the game runs the same at 30 or 240 FPS.
+
+  The UI is told about things that happened through a listener:
+    listener(event, ...)  with events
+      "start"
+      "hop"                       jump from the ground (player click)
+      "fall"                      missed: Murky falls back to the start
+      "target",  target, points       a target was hit
+      "whelp",  whelp, newScore     a whelp was caught (x2)
+      "pause" / "resume"
+      "gameover", results         results = ScoreManager.Results(...)
+]]
+local _, MJ = ...
+local C = MJ.Config
+local Physics = MJ.Physics
+local Collision = MJ.Collision
+local Camera = MJ.Camera
+local PM = MJ.PlatformManager
+local BM = MJ.WhelpManager
+local SM = MJ.ScoreManager
+
+local Engine = {}
+Engine.__index = Engine
+MJ.Engine = Engine
+
+-- rng: optional function returning a float in [0, 1) (defaults to math.random).
+function Engine.New(rng)
+  local e = setmetatable({}, Engine)
+  e.rng = rng or math.random
+  e.state = "menu"
+  e.murky = Physics.NewBody(C.MURKY_W, C.MURKY_H)
+  e.camera = Camera.New()
+  e.targets = PM.New(e.rng)
+  e.whelps = BM.New(e.rng)
+  e.score = SM.New()
+  e.time = 0
+  e.acc = 0
+  e.jumpTimer = 0
+  e:PlaceAtStart()
+  return e
+end
+
+function Engine:SetListener(fn)
+  self.listener = fn
+end
+
+function Engine:Emit(event, ...)
+  if self.listener then
+    self.listener(event, ...)
+  end
+end
+
+function Engine:GroundCenter()
+  return C.GROUND_Y + C.MURKY_H * 0.5
+end
+
+-- Murky standing on the snow in the middle of the field (menu pose).
+function Engine:PlaceAtStart()
+  local m = self.murky
+  m.x = C.FIELD_W * 0.5
+  m.y = self:GroundCenter()
+  m.vx, m.vy, m.facing = 0, 0, 1
+  Physics.StopLaunch(m)
+  self.targetX = m.x
+  self.onGround = true
+  self.falling = false
+  Camera.Reset(self.camera)
+end
+
+function Engine:Start()
+  self.time = 0
+  self.acc = 0
+  self.jumpTimer = 0
+  self.lastTargetY = nil
+  self:PlaceAtStart()             -- standing on the snow: the first jump waits for a click
+  local m = self.murky
+
+  SM.Reset(self.score)
+  local firstY = self:GroundCenter() + Physics.ApexHeight(C.GROUND_HOP_V) * 0.72
+  PM.Reset(self.targets, m.x, firstY)
+  PM.Fill(self.targets, self.camera.y)
+  BM.Reset(self.whelps)
+
+  self.state = "playing"
+  self:Emit("start")
+end
+
+-- Player click: jump from the snow (only before the first target).
+function Engine:Jump()
+  if self.state ~= "playing" or not self.onGround or self.falling or self.score.targets > 0 then
+    return false
+  end
+  self.onGround = false
+  Physics.Impulse(self.murky, C.GROUND_HOP_V)
+  self.jumpTimer = C.JUMP_ANIM_TIME
+  self:Emit("hop")
+  return true
+end
+
+-- Waiting on the snow for the first click?
+function Engine:IsWaitingForJump()
+  return self.state == "playing" and self.onGround and self.score.targets == 0
+end
+
+function Engine:Pause()
+  if self.state == "playing" then
+    self.state = "paused"
+    self:Emit("pause")
+  end
+end
+
+function Engine:Resume()
+  if self.state == "paused" then
+    self.state = "playing"
+    self.acc = 0
+    self:Emit("resume")
+  end
+end
+
+-- Back to the title screen.
+function Engine:Stop()
+  self.state = "menu"
+  PM.Reset(self.targets, C.FIELD_W * 0.5, 0)
+  BM.Reset(self.whelps)
+  self:PlaceAtStart()
+end
+
+function Engine:IsRunning()
+  return self.state == "playing"
+end
+
+-- elapsed: seconds since the last frame; cursorX: field X of the cursor (or nil).
+function Engine:Update(elapsed, cursorX)
+  local state = self.state
+  if state ~= "playing" and state ~= "gameover" then
+    return
+  end
+  if cursorX then
+    self.targetX = cursorX
+  end
+  if elapsed > C.MAX_FRAME then
+    elapsed = C.MAX_FRAME
+  end
+  local acc = self.acc + elapsed
+  local step = C.STEP
+  if state == "gameover" then
+    -- results screen: Murky can still walk on the snow after the mouse
+    while acc >= step do
+      self:StepGround(step)
+      acc = acc - step
+    end
+    self.acc = acc
+    return
+  end
+  while acc >= step do
+    self:Step(step)
+    acc = acc - step
+    if self.state ~= "playing" then
+      acc = 0
+      break
+    end
+  end
+  self.acc = acc
+end
+
+-- One fixed physics step.
+function Engine:Step(dt)
+  self.time = self.time + dt
+  local m = self.murky
+  local sm = self.score
+  local half = m.w * 0.5
+
+  local ground = self:GroundCenter()
+
+  -- 1. Murky movement
+  Physics.FollowX(m, self.targetX, dt, half, C.FIELD_W - half)
+  if self.jumpTimer > 0 then self.jumpTimer = self.jumpTimer - dt end
+
+  if self.falling then
+    self:StepFall(dt, ground)
+    return
+  end
+
+  if self.onGround then
+    m.y, m.vy = ground, 0
+  else
+    Physics.ApplyGravity(m, dt)
+  end
+
+  -- 2. Ground: stand and wait for a click until the first target; afterwards
+  --    landing on the snow ends the run
+  if not self.onGround and m.y <= ground and m.vy <= 0 then
+    m.y, m.vy = ground, 0
+    Physics.StopLaunch(m)
+    if sm.targets > 0 then
+      self:GameOver("ground")
+      return
+    end
+    self.onGround = true
+  end
+
+  -- 3. World: target sway/animations, whelps
+  local difficulty = PM.Difficulty(m.y - ground)
+  PM.Update(self.targets, dt, self.time, self.camera.y)
+  BM.Update(self.whelps, dt, self.camera.y, sm.targets >= C.WHELP_MIN_TARGETS, difficulty)
+
+  -- 4. Collisions (at most one target per step)
+  local targets = self.targets.active
+  for i = 1, #targets do
+    local b = targets[i]
+    if b.state == "idle" and Collision.BodyHits(m, b) then
+      b.state = "hit"
+      b.t = 0
+      -- (siblings of a fork, almost at the same height, do not count as "above")
+      Physics.Impulse(m, self:BounceSpeed(m.y, b.y + C.SIBLING_DY))
+      self.jumpTimer = C.JUMP_ANIM_TIME
+      self.lastTargetY = b.y
+      local points = SM.AddTarget(sm)
+      self:Emit("target", b, points)
+      break
+    end
+  end
+
+  local whelps = self.whelps.active
+  for i = 1, #whelps do
+    local b = whelps[i]
+    if b.state == "fly" and Collision.BodyHits(m, b) then
+      b.state = "hit"
+      b.t = 0
+      Physics.Impulse(m, self:BounceSpeed(m.y, m.y))
+      self.jumpTimer = C.JUMP_ANIM_TIME
+      local newScore = SM.ApplyWhelp(sm)
+      self:Emit("whelp", b, newScore)
+      break
+    end
+  end
+
+  -- 5. Height, camera
+  SM.UpdateHeight(sm, m.y - ground)
+  Camera.Update(self.camera, m.y, dt, self.lastTargetY)
+
+  -- 6. Fell out of the bottom of the view: fall all the way back to the start
+  if m.y + m.h * 0.5 < self.camera.y then
+    self:StartFall(ground)
+  end
+end
+
+-- The fall back to the start takes FALL_TIME_BASE + height / FALL_TIME_PER_PX
+-- seconds (clamped); the acceleration is picked so Murky gets there in
+-- that time, speeding up the whole way.
+function Engine:StartFall(ground)
+  local m = self.murky
+  self.falling = true
+  Physics.StopLaunch(m)
+  local d = m.y - ground
+  local T = C.FALL_TIME_BASE + d / C.FALL_TIME_PER_PX
+  if T < C.FALL_TIME_MIN then T = C.FALL_TIME_MIN elseif T > C.FALL_TIME_MAX then T = C.FALL_TIME_MAX end
+  local v0 = m.vy < 0 and -m.vy or 0
+  local a = 2 * (d - v0 * T) / (T * T)
+  if a < C.GRAVITY then a = C.GRAVITY end
+  self.fallAccel = a
+  self:Emit("fall")
+end
+
+function Engine:StepFall(dt, ground)
+  local m = self.murky
+  m.vy = m.vy - self.fallAccel * dt
+  m.y = m.y + m.vy * dt
+  if m.y <= ground then
+    m.y, m.vy = ground, 0
+    Camera.FollowFall(self.camera, m.y, dt)
+    self:GameOver("fall")
+    return
+  end
+  Camera.FollowFall(self.camera, m.y, dt)
+end
+
+-- Bounce speed so the apex lets Murky land on the JUMP_TARGETS-th target
+-- of the path above aboveY, without ever touching the one after it.
+-- refY: Murky height at the bounce. No allocation: keeps the few lowest
+-- targets in a reused list.
+function Engine:BounceSpeed(refY, aboveY)
+  local k = C.JUMP_TARGETS
+  local list = self.bounceList
+  if not list then
+    list = {}
+    self.bounceList = list
+  end
+  local count = 0
+  local targets = self.targets.active
+  for i = 1, #targets do
+    local t = targets[i]
+    if t.state == "idle" and not t.fork and t.y > aboveY then
+      -- insert in order, keeping only the k + 1 lowest
+      local pos = count + 1
+      while pos > 1 and list[pos - 1].y > t.y do
+        pos = pos - 1
+      end
+      if pos <= k + 1 then
+        local last = count < k + 1 and count + 1 or k + 1
+        for j = last, pos + 1, -1 do
+          list[j] = list[j - 1]
+        end
+        list[pos] = t
+        count = last
+      end
+    end
+  end
+  if count < k then
+    return C.TARGET_BOUNCE_V
+  end
+  local mh = C.MURKY_H * 0.5
+  -- (Murky center when it stands on target t is t.y + mh + t.h / 2)
+  local apex = list[k].y + mh + list[k].h * 0.5 + C.JUMP_MARGIN - refY
+  if count > k then
+    local nextT = list[k + 1]
+    local cap = nextT.y - mh - nextT.h * 0.5 - C.JUMP_CAP_MARGIN - refY
+    if cap < apex then apex = cap end
+  end
+  -- always enough to land on the next target
+  local low = list[1].y + mh + list[1].h * 0.5 + C.JUMP_MARGIN - refY
+  if apex < low then apex = low end
+  local v = Physics.SpeedForApex(apex)
+  if v > C.TARGET_BOUNCE_V then v = C.TARGET_BOUNCE_V end
+  return v
+end
+
+-- After the run: walk on the snow (results screen).
+function Engine:StepGround(dt)
+  local m = self.murky
+  local half = m.w * 0.5
+  Physics.FollowX(m, self.targetX, dt, half, C.FIELD_W - half)
+  m.y, m.vy = self:GroundCenter(), 0
+end
+
+function Engine:GameOver(reason)
+  self.state = "gameover"
+  self.falling = false
+  self.acc = 0
+  self.results = SM.Results(self.score)
+  self.results.reason = reason
+  self:Emit("gameover", self.results)
+end
+
+-- Murky animation:
+--   "idle"  title screen, or standing still on the snow (also on the results screen)
+--   "run"   run cycle while moving sideways (the sprite is flipped by direction)
+--   "rise" / "apex" / "fall"  jump animation, by vertical speed
+-- Right after a bounce the jump animation plays for JUMP_ANIM_TIME even when
+-- moving sideways, so every jump reads clearly.
+function Engine:GetMurkyAnim()
+  local m = self.murky
+  if self.state == "menu" then
+    return "idle"
+  end
+  if self.falling or (self.state == "gameover" and m.y > self:GroundCenter() + 0.5) then
+    return "fall"
+  end
+  if self.onGround or self.state == "gameover" then
+    if m.vx >= C.RUN_ANIM_MIN_VX or m.vx <= -C.RUN_ANIM_MIN_VX then
+      return "run"
+    end
+    return "idle"
+  end
+  if self.jumpTimer <= 0 and (m.vx >= C.RUN_ANIM_MIN_VX or m.vx <= -C.RUN_ANIM_MIN_VX) then
+    return "run"
+  end
+  if m.vy > C.APEX_VY then
+    return "rise"
+  elseif m.vy < -C.APEX_VY then
+    return "fall"
+  end
+  return "apex"
+end
+
+-- Current difficulty 0..1 (for the HUD / debugging).
+function Engine:GetDifficulty()
+  return PM.Difficulty(self.murky.y - self:GroundCenter())
+end

@@ -1,0 +1,424 @@
+--[[
+  MurkyJourney - UI/GameRenderer.lua
+
+  Draws the engine state into the play field. It owns fixed pools of textures
+  created once (targets, whelps, popups, snowflakes) and only moves, resizes and
+  shows/hides them every frame: no frame or texture is created while playing.
+
+  Coordinates: textures are anchored by their CENTER to the field's
+  BOTTOMLEFT at (worldX, worldY - camera.y). SetPoint with the same anchor
+  point replaces the previous anchor, so no ClearAllPoints is needed per frame.
+
+  Draw layers (bottom to top):
+    BACKGROUND -8 sky, -6 far trees (parallax), -4 ground
+    BORDER        target glows, back snowflakes
+    ARTWORK       targets (0), whelps (2), Murky (4)
+    OVERLAY       ring flashes (ADD), front snowflakes, score popups
+]]
+local _, MJ = ...
+local C = MJ.Config
+local API = MJ.API
+local Widgets = MJ.Widgets
+local L = MJ.L
+
+local Renderer = {}
+Renderer.__index = Renderer
+MJ.GameRenderer = Renderer
+
+local sin, floor, random, exp = math.sin, math.floor, math.random, math.exp
+
+local TARGET_POOL = 32
+local WHELP_POOL = C.WHELP_MAX_ACTIVE + 2
+local POPUP_POOL = 10
+local SNOW_COUNT = 42
+local GROUND_H = 145         -- on-screen height of the ground / tree strips
+local POPUP_TIME = 0.9
+
+-- Murky frames: a 4-frame run cycle plus the jump animation (rise/apex/fall).
+-- All face right; the renderer flips them with SetTexCoord.
+local MURKY_TEX = {
+  run = {
+    API.Asset("murky_run1"), API.Asset("murky_run2"),
+    API.Asset("murky_run3"), API.Asset("murky_run4"),
+  },
+  rise = API.Asset("murky_rise"),
+  apex = API.Asset("murky_apex"),
+  fall = API.Asset("murky_fall"),
+  idle = { API.Asset("murky_idle1"), API.Asset("murky_idle2") },   -- breathing
+  blink = API.Asset("murky_idle_blink"),
+}
+-- The x2 bonus: a baby dragon (whelp), 4-frame wing flap.
+local WHELP_TEX = {
+  API.Asset("whelp_fly1"), API.Asset("whelp_fly2"), API.Asset("whelp_fly3"), API.Asset("whelp_fly4"),
+}
+
+local function Place(tex, layer, x, y)
+  tex:SetPoint("CENTER", layer, "BOTTOMLEFT", x, y)
+end
+
+function Renderer.Create(field, clipped)
+  local self = setmetatable({}, Renderer)
+  self.clipped = clipped
+  self.time = 0
+
+  local layer = CreateFrame("Frame", nil, field)
+  layer:SetAllPoints()
+  layer:SetFrameLevel(field:GetFrameLevel() + 1)
+  self.layer = layer
+
+  -- Sky: cropped (not stretched) to the field aspect ratio
+  local sky = layer:CreateTexture(nil, "BACKGROUND", nil, -8)
+  sky:SetTexture(API.Asset("bg_sky"))
+  sky:SetAllPoints()
+  local aspect = C.FIELD_W / C.FIELD_H   -- the sky texture is square
+  if aspect <= 1 then
+    sky:SetTexCoord(0.5 - aspect / 2, 0.5 + aspect / 2, 0, 1)
+  else
+    local v = 1 / aspect                -- wider field: keep the full width, crop top and bottom
+    sky:SetTexCoord(0, 1, 0.5 - v / 2, 0.5 + v / 2)
+  end
+  self.sky = sky
+
+  local trees = layer:CreateTexture(nil, "BACKGROUND", nil, -6)
+  trees:SetTexture(API.Asset("trees_far"))
+  trees:SetSize(C.FIELD_W, GROUND_H)
+  self.trees = trees
+
+  local ground = layer:CreateTexture(nil, "BACKGROUND", nil, -4)
+  ground:SetTexture(API.Asset("ground"))
+  ground:SetSize(C.FIELD_W, GROUND_H)
+  self.ground = ground
+
+  -- Targets
+  self.targetVis = {}
+  for i = 1, TARGET_POOL do
+    local glow = layer:CreateTexture(nil, "BORDER")
+    glow:SetTexture(API.Asset("glow"))
+    glow:SetBlendMode("ADD")
+    glow:SetVertexColor(0.85, 0.92, 1)
+    local target = layer:CreateTexture(nil, "ARTWORK", nil, 0)
+    target:SetTexture(API.Asset("target"))
+    local ring = layer:CreateTexture(nil, "OVERLAY", nil, 0)
+    ring:SetTexture(API.Asset("target_ring"))
+    ring:SetBlendMode("ADD")
+    glow:Hide()
+    target:Hide()
+    ring:Hide()
+    self.targetVis[i] = { glow = glow, target = target, ring = ring }
+  end
+
+  -- Whelps
+  self.whelpVis = {}
+  for i = 1, WHELP_POOL do
+    local tex = layer:CreateTexture(nil, "ARTWORK", nil, 2)
+    tex:SetSize(C.WHELP_SPRITE, C.WHELP_SPRITE)
+    tex:Hide()
+    self.whelpVis[i] = { tex = tex, frame = 0, dir = 0 }
+  end
+
+  -- Murky
+  local murky = layer:CreateTexture(nil, "ARTWORK", nil, 4)
+  murky:SetSize(C.MURKY_SPRITE, C.MURKY_SPRITE)
+  self.murky = murky
+  self.murkyTex = nil
+  self.murkyFacing = 1
+
+  -- Snow (screen-space particles with parallax)
+  self.snow = {}
+  for i = 1, SNOW_COUNT do
+    local depth = 0.25 + 0.75 * random()
+    local front = depth > 0.82
+    local tex = layer:CreateTexture(nil, front and "OVERLAY" or "BORDER", nil, front and 2 or 0)
+    tex:SetTexture(API.Asset("glow"))
+    local size = 3 + depth * 6
+    tex:SetSize(size, size)
+    tex:SetVertexColor(0.9, 0.95, 1, 0.35 + 0.5 * depth)
+    self.snow[i] = {
+      tex = tex,
+      x = random() * C.FIELD_W,
+      y = random() * C.FIELD_H,
+      depth = depth,
+      speed = 18 + 40 * depth,
+      phase = random() * 6.28,
+    }
+  end
+  self.lastCamY = 0
+
+  -- Score popups
+  self.popups = {}
+  for i = 1, POPUP_POOL do
+    local fs = Widgets.Font(layer, 16, "OVERLAY")
+    fs:Hide()
+    self.popups[i] = { fs = fs, t = 0, active = false, x = 0, y = 0 }
+  end
+  self.nextPopup = 1
+
+  -- "Click to jump" hint while Murky waits on the snow
+  local hint = Widgets.Font(layer, 15, "OVERLAY", 1, 0.85, 0.35)
+  hint:SetPoint("CENTER", layer, "BOTTOM", 0, C.FIELD_H * 0.42)
+  hint:SetText(L.CLICK_TO_JUMP)
+  hint:Hide()
+  self.hint = hint
+
+  return self
+end
+
+-- Floating text at a world position (e.g. "+30" or "x2!").
+function Renderer:Popup(text, x, y, big)
+  local p = self.popups[self.nextPopup]
+  self.nextPopup = self.nextPopup % POPUP_POOL + 1
+  p.active = true
+  p.t = 0
+  p.x, p.y = x, y
+  p.big = big
+  p.fs:SetFont(API.GetFontPath(), big and 26 or 15, "OUTLINE")
+  if big then
+    p.fs:SetTextColor(1, 0.6, 0.2)
+  else
+    p.fs:SetTextColor(1, 0.92, 0.55)
+  end
+  p.fs:SetText(text)
+  p.fs:Show()
+end
+
+function Renderer:ClearPopups()
+  for _, p in ipairs(self.popups) do
+    p.active = false
+    p.fs:Hide()
+  end
+end
+
+-- Is a sprite of the given size at screen height sy (at least partly) visible?
+local function OnScreen(sy, size)
+  return sy > -size and sy < C.FIELD_H + size
+end
+
+function Renderer:DrawScenery(camY)
+  local layer = self.layer
+  -- ground scrolls with the world, far trees with parallax
+  local gy = GROUND_H * 0.5 - camY
+  if gy > -GROUND_H then
+    Place(self.ground, layer, C.FIELD_W * 0.5, gy)
+    self.ground:Show()
+  else
+    self.ground:Hide()
+  end
+  local ty = GROUND_H * 0.5 + 34 - camY * 0.3
+  if ty > -GROUND_H then
+    Place(self.trees, layer, C.FIELD_W * 0.5, ty)
+    self.trees:Show()
+  else
+    self.trees:Hide()
+  end
+end
+
+function Renderer:DrawSnow(elapsed, camY)
+  local H, W = C.FIELD_H + 20, C.FIELD_W
+  local dCam = camY - self.lastCamY
+  self.lastCamY = camY
+  if dCam > H or dCam < -H then
+    dCam = 0                         -- camera reset (new game): don't sweep the snow
+  end
+  local layer = self.layer
+  local t = self.time
+  for i = 1, #self.snow do
+    local s = self.snow[i]
+    -- falls by itself and moves down with the camera (parallax by depth)
+    local y = s.y - s.speed * elapsed - dCam * s.depth * 0.6
+    if y < -10 then
+      y = y + H
+      s.x = random() * W
+    elseif y > H - 10 then
+      y = y - H
+    end
+    s.y = y
+    local x = s.x + sin(t * 0.8 + s.phase) * 10 * s.depth
+    Place(s.tex, layer, x, y)
+  end
+end
+
+function Renderer:DrawTargets(engine, camY)
+  local layer = self.layer
+  local active = engine.targets.active
+  local vis = self.targetVis
+  local t = self.time
+  local n = 0
+  for i = 1, #active do
+    local b = active[i]
+    local sy = b.y - camY
+    local size = C.TARGET_SPRITE * b.scale
+    if n < TARGET_POOL and OnScreen(sy, size * 1.5) then
+      n = n + 1
+      local v = vis[n]
+      local target, glow, ring = v.target, v.glow, v.ring
+      if b.state == "hit" then
+        local p = b.t / C.TARGET_HIT_TIME
+        if p > 1 then p = 1 end
+        local s = size * (1 + 0.45 * p)
+        target:SetSize(s, s)
+        target:SetAlpha(1 - p)
+        Place(target, layer, b.cx, sy + 10 * p)
+        local r = size * (0.9 + 1.7 * p)
+        ring:SetSize(r, r)
+        ring:SetAlpha(1 - p)
+        Place(ring, layer, b.cx, sy)
+        ring:Show()
+        glow:Hide()
+      else
+        target:SetSize(size, size)
+        target:SetAlpha(1)
+        Place(target, layer, b.cx, sy)
+        local g = size * 1.9
+        glow:SetSize(g, g)
+        glow:SetAlpha(0.22 + 0.08 * sin(t * 3 + b.phase))
+        Place(glow, layer, b.cx, sy)
+        glow:Show()
+        ring:Hide()
+      end
+      target:Show()
+    end
+  end
+  for i = n + 1, TARGET_POOL do
+    local v = vis[i]
+    if v.target:IsShown() then
+      v.target:Hide()
+      v.glow:Hide()
+      v.ring:Hide()
+    end
+  end
+end
+
+function Renderer:DrawWhelps(engine, camY)
+  local layer = self.layer
+  local active = engine.whelps.active
+  local vis = self.whelpVis
+  local n = 0
+  for i = 1, #active do
+    local b = active[i]
+    local sy = b.y - camY
+    if n < WHELP_POOL and OnScreen(sy, C.WHELP_SPRITE) then
+      n = n + 1
+      local v = vis[n]
+      local tex = v.tex
+      -- wing flap: 4 frames, faster when caught
+      local frame = (floor(b.t * (b.state == "hit" and C.WHELP_FPS_HIT or C.WHELP_FPS)) % 4) + 1
+      if v.frame ~= frame then
+        tex:SetTexture(WHELP_TEX[frame])
+        v.frame = frame
+        v.dir = 0                        -- re-apply the flip after a texture change
+      end
+      if v.dir ~= b.dir then
+        if b.dir > 0 then
+          tex:SetTexCoord(0, 1, 0, 1)
+        else
+          tex:SetTexCoord(1, 0, 0, 1)
+        end
+        v.dir = b.dir
+      end
+      tex:SetAlpha(b.state == "hit" and (1 - b.t / 0.8) or 1)
+      Place(tex, layer, b.x, sy)
+      tex:Show()
+    end
+  end
+  for i = n + 1, WHELP_POOL do
+    vis[i].tex:Hide()
+  end
+end
+
+function Renderer:DrawMurky(engine, camY, elapsed)
+  local m = engine.murky
+  local tex = self.murky
+  local anim = engine:GetMurkyAnim()
+  local path
+  -- Run cycle cadence: eases toward a target rate that depends on the speed,
+  -- so the legs speed up (and slow down) gradually instead of jumping.
+  local speed = m.vx < 0 and -m.vx or m.vx
+  local wanted = C.RUN_FPS_MIN
+  if anim == "run" then
+    local k = speed / C.MAX_SPEED_X
+    if k > 1 then k = 1 end
+    wanted = C.RUN_FPS_MIN + (C.RUN_FPS_MAX - C.RUN_FPS_MIN) * k
+  end
+  local fps = self.runFps or C.RUN_FPS_MIN
+  fps = fps + (wanted - fps) * (1 - exp(-C.RUN_FPS_ACCEL * elapsed))
+  self.runFps = fps
+  if anim == "run" then
+    self.runPhase = (self.runPhase or 0) + elapsed * fps
+    path = MURKY_TEX.run[floor(self.runPhase) % 4 + 1]
+  elseif anim == "idle" then
+    -- breathing loop with a blink every IDLE_BLINK_EVERY seconds
+    local t = self.time
+    if t % C.IDLE_BLINK_EVERY < C.IDLE_BLINK_TIME then
+      path = MURKY_TEX.blink
+    else
+      path = MURKY_TEX.idle[floor(t / C.IDLE_BREATH_TIME) % 2 + 1]
+    end
+  else
+    path = MURKY_TEX[anim]
+  end
+  if path ~= self.murkyTex then
+    tex:SetTexture(path)
+    self.murkyTex = path
+    self.murkyFacing = 0                -- re-apply the flip after a texture change
+  end
+  local facing = engine.state == "menu" and 1 or m.facing
+  if facing ~= self.murkyFacing then
+    if facing < 0 then
+      tex:SetTexCoord(1, 0, 0, 1)
+    else
+      tex:SetTexCoord(0, 1, 0, 1)
+    end
+    self.murkyFacing = facing
+  end
+  local size = C.MURKY_SPRITE
+  local y = m.y - camY + C.MURKY_SPRITE_OFFSET_Y
+  tex:SetSize(size, size)
+  Place(tex, self.layer, m.x, y)
+  -- without clipping, hide it once it has fully left the field
+  if not self.clipped and not OnScreen(y, size) then
+    tex:Hide()
+  else
+    tex:Show()
+  end
+end
+
+function Renderer:DrawPopups(elapsed, camY)
+  local layer = self.layer
+  for i = 1, POPUP_POOL do
+    local p = self.popups[i]
+    if p.active then
+      p.t = p.t + elapsed
+      if p.t >= POPUP_TIME then
+        p.active = false
+        p.fs:Hide()
+      else
+        local k = p.t / POPUP_TIME
+        p.fs:SetAlpha(1 - k * k)
+        p.fs:SetPoint("CENTER", layer, "BOTTOMLEFT", p.x, p.y - camY + 46 * k)
+      end
+    end
+  end
+end
+
+-- Called every frame by the single OnUpdate in MurkyJourney.lua.
+function Renderer:Draw(engine, elapsed)
+  self.time = self.time + elapsed
+  local camY = engine.camera.y
+  self:DrawScenery(camY)
+  self:DrawSnow(elapsed, camY)
+  self:DrawTargets(engine, camY)
+  self:DrawWhelps(engine, camY)
+  self:DrawMurky(engine, camY, elapsed)
+  self:DrawPopups(elapsed, camY)
+  self:DrawHint(engine)
+end
+
+function Renderer:DrawHint(engine)
+  local hint = self.hint
+  if engine:IsWaitingForJump() then
+    hint:SetAlpha(0.65 + 0.35 * sin(self.time * 4))
+    hint:Show()
+  elseif hint:IsShown() then
+    hint:Hide()
+  end
+end

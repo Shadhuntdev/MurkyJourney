@@ -1,0 +1,535 @@
+--[[
+  MurkyJourney - tests/core_test.lua
+
+  Headless tests of the game core (Core/*.lua) with plain Lua 5.1.
+  Run from the addon folder:   lua tests/core_test.lua
+  (or with scripts/run-tests.py, which embeds Lua 5.1 through 'lupa').
+
+  The core never touches the WoW API, so it runs as-is outside the game.
+]]
+
+local ADDON = "MurkyJourney"
+local MJ = {}
+
+local function load(path)
+  local chunk = assert(loadfile(path))
+  chunk(ADDON, MJ)
+end
+
+for _, f in ipairs({ "Core/Config.lua", "Core/Physics.lua", "Core/Collision.lua", "Core/Camera.lua",
+  "Core/PlatformManager.lua", "Core/WhelpManager.lua", "Core/ScoreManager.lua", "Core/Engine.lua" }) do
+  load(f)
+end
+
+local C = MJ.Config
+local passed, failed = 0, 0
+
+local function check(cond, msg)
+  if cond then
+    passed = passed + 1
+  else
+    failed = failed + 1
+    print("FAIL: " .. msg)
+  end
+end
+
+-- Deterministic RNG (LCG) so the tests are reproducible.
+local function MakeRng(seed)
+  local s = seed
+  return function()
+    s = (s * 1103515245 + 12345) % 2147483648
+    return s / 2147483648
+  end
+end
+
+-- Bot: aims at the lowest idle target above the last target it rang, like a player would.
+local function BotTarget(e)
+  e:Jump()                          -- clicks when standing on the snow (no-op in the air)
+  local m = e.murky
+  local floorY = e.lastTargetY or -math.huge
+  local best, bestY
+  for _, b in ipairs(e.targets.active) do
+    if b.state == "idle" and b.y > floorY and (not bestY or b.y < bestY) then
+      best, bestY = b, b.y
+    end
+  end
+  return best and best.cx or m.x
+end
+
+local function Run(e, seconds, fps, bot, fixedX)
+  local dt = 1 / fps
+  local t = 0
+  while t < seconds and e.state == "playing" do
+    local x = fixedX
+    if bot then x = BotTarget(e) end
+    e:Update(dt, x)
+    t = t + dt
+  end
+  return t
+end
+
+-- 1. Physics sanity -----------------------------------------------------------
+do
+  local apex = MJ.Physics.ApexHeight(C.TARGET_BOUNCE_V)
+  check(apex > 290 and apex < 420, "target bounce apex in range (" .. apex .. ")")
+  -- rule: one bounce always clears two of the largest gaps (skip a target)
+  local off = (C.MURKY_H + C.TARGET_H) / 2
+  check(apex >= 2 * C.TARGET_GAP_HARD + 2 * off,
+    string.format("a bounce clears two hard gaps (apex %.0f >= %.0f)", apex, 2 * C.TARGET_GAP_HARD + 2 * off))
+  -- soft launch: the speed ramps up instead of jumping to the bounce speed
+  do
+    local b = MJ.Physics.NewBody(1, 1)
+    MJ.Physics.Impulse(b, C.TARGET_BOUNCE_V)
+    local first = b.vy
+    local maxStep, prev, peak = 0, b.vy, b.vy
+    for _ = 1, 120 do
+      MJ.Physics.ApplyGravity(b, C.STEP)
+      if b.vy - prev > maxStep then maxStep = b.vy - prev end
+      if b.vy > peak then peak = b.vy end
+      prev = b.vy
+    end
+    check(first < C.TARGET_BOUNCE_V * 0.5, "a bounce starts slow")
+    check(math.abs(peak - C.TARGET_BOUNCE_V) < 1, "and ramps up to the bounce speed")
+    check(maxStep <= C.TARGET_BOUNCE_V / C.LAUNCH_TIME * C.STEP + 1e-6, "smoothly")
+  end
+  check(C.DESPAWN_BELOW >= C.FIELD_H * C.CAMERA_MAX_DROP + C.TARGET_SPRITE,
+    "targets are only recycled where the camera can no longer go back")
+  check(MJ.PlatformManager.MaxGap() >= C.TARGET_GAP_HARD, "hard gap is reachable")
+  check(MJ.Physics.TimeToHeight(C.TARGET_BOUNCE_V, apex + 1) == nil, "above apex unreachable")
+  local PM = MJ.PlatformManager
+  -- a bounce is high enough to skip a target and land on the one after it
+  check(apex > C.TARGET_GAP_MIN + C.TARGET_GAP_EASY, "one bounce can skip a target (apex " .. apex .. ")")
+  check(PM.MaxGap() >= C.TARGET_GAP_HARD, "hardest gap is reachable")
+  -- a low target on the far side can be reached in one full-width arc
+  local fullWidth = C.FIELD_W - 2 * (C.TARGET_SPRITE * 0.5 + C.TARGET_SWAY_HARD + 6)
+  local wideReach = PM.HorizontalReach(C.WIDE_GAP_MAX, C.WIDE_NEXT_GAP_MIN)
+  check(wideReach >= fullWidth, string.format("full-width arc possible (reach %.0f >= %.0f)", wideReach, fullWidth))
+  check(C.TARGET_GAP_MIN <= C.TARGET_GAP_EASY and C.TARGET_GAP_EASY <= C.TARGET_GAP_HARD, "gap ranges ordered")
+  -- the analytic jump math (with the hang time at the apex) matches the simulation
+  for _, v in ipairs({ C.TARGET_BOUNCE_V, C.GROUND_HOP_V }) do
+    local b = MJ.Physics.NewBody(1, 1)
+    MJ.Physics.Impulse(b, v)
+    local half = MJ.Physics.ApexHeight(v) * 0.5
+    local t, top, tDown = 0, 0, nil
+    while b.y > -1 do
+      MJ.Physics.ApplyGravity(b, C.STEP)
+      t = t + C.STEP
+      if b.y > top then top = b.y end
+      if b.vy < 0 and b.y <= half and not tDown then tDown = t end
+    end
+    local apexV = MJ.Physics.ApexHeight(v)
+    check(math.abs(top - apexV) < apexV * 0.02, string.format("simulated apex %.0f ~ %.0f", top, apexV))
+    check(math.abs(tDown - MJ.Physics.TimeToHeight(v, half, true)) < 0.03, "time to fall back matches")
+  end
+  -- hang time: Murky lingers near the apex longer than with constant gravity
+  local hang = 2 * C.APEX_HANG_V / (C.GRAVITY * C.APEX_HANG_GRAVITY)
+  check(hang > 2 * C.APEX_HANG_V / C.GRAVITY * 1.5, string.format("apex hang %.2f s", hang))
+  check(MJ.Collision.Overlap(0, 0, 10, 10, 9, 0, 10, 10), "overlap")
+  check(not MJ.Collision.Overlap(0, 0, 10, 10, 11, 0, 10, 10), "no overlap")
+end
+
+-- 2. Start state ---------------------------------------------------------------
+do
+  local e = MJ.Engine.New(MakeRng(1))
+  check(e.state == "menu", "starts in menu")
+  e:Start()
+  check(e.state == "playing", "playing after Start")
+  check(e.murky.vy == 0 and e:IsWaitingForJump(), "no automatic jump at the start")
+  for _ = 1, 600 do e:Update(1 / 60, 100) end
+  check(e.murky.y == e:GroundCenter() and e.murky.x > 99, "waits on the snow, can run around")
+  check(e:Jump() and e.murky.vy > 0 and e.murky.launchT > 0, "a click jumps (soft launch)")
+  check(not e:Jump(), "no jump in the air")
+  check(#e.targets.active > 5, "targets generated (" .. #e.targets.active .. ")")
+  local top = 0
+  for _, b in ipairs(e.targets.active) do
+    if b.y > top then top = b.y end
+  end
+  check(top >= C.FIELD_H, "targets fill above the view")
+end
+
+-- 3. Before the first target, landing on the snow waits for another click ------------
+do
+  local e = MJ.Engine.New(MakeRng(2))
+  e:Start()
+  local hops = 0
+  e:SetListener(function(ev) if ev == "hop" then hops = hops + 1 end end)
+  -- Stay at the left edge where (almost surely) no first target is
+  e:Jump()
+  for _ = 1, 600 do e:Update(1 / 60, 0) end
+  if e.score.targets == 0 then
+    check(e.state == "playing" and hops == 1 and e:IsWaitingForJump(), "back on the snow, waiting (" .. hops .. " hops)")
+    check(e:Jump() and hops == 2, "can jump again from the snow")
+  else
+    check(true, "first target reached by chance")
+  end
+end
+
+-- 4. A bot that follows the targets climbs a long way (generation is reachable) -----
+do
+  local worst = math.huge
+  -- measure the gap between consecutively generated targets
+  local PM = MJ.PlatformManager
+  local Spawn = PM.Spawn
+  local maxGap, prevY = 0, nil
+  PM.Spawn = function(pm)
+    local b = Spawn(pm)
+    if b.index == 1 then prevY = nil end
+    if prevY and b.y - prevY > maxGap then maxGap = b.y - prevY end
+    prevY = b.y
+    return b
+  end
+  for seed = 1, 30 do
+    local e = MJ.Engine.New(MakeRng(seed * 7919))
+    maxGap = 0
+    e:Start()
+    Run(e, 240, 60, true)
+    if e.score.targets < worst then worst = e.score.targets end
+    if e.state ~= "playing" then print("  seed " .. seed .. " bot fell after " .. e.score.targets .. " targets") end
+    check(maxGap <= MJ.PlatformManager.MaxGap() + 1, "seed " .. seed .. " gap within reach")
+    -- pools: active targets stay bounded
+    check(#e.targets.active < 40, "seed " .. seed .. " target pool bounded (" .. #e.targets.active .. ")")
+  end
+  PM.Spawn = Spawn
+  print(string.format("  bot: worst run rang %d targets in 240 s", worst))
+  check(worst >= 90, "bot climbs at least 90 targets on every seed (worst " .. worst .. ")")
+end
+
+-- 4b. Placement is varied: patterns, wide jumps, forks, spread over the field
+do
+  local PM = MJ.PlatformManager
+  local pm = PM.New(MakeRng(4242))
+  PM.Reset(pm, C.FIELD_W / 2, 150)
+  local seen, xs, dxs = {}, {}, {}
+  local wide, forks, prevX = 0, 0, nil
+  for i = 1, 600 do
+    local t = PM.Spawn(pm)
+    seen[pm.pattern] = true
+    xs[#xs + 1] = t.x
+    if prevX then
+      local dx = math.abs(t.x - prevX)
+      dxs[#dxs + 1] = dx
+      if dx > C.FIELD_W * 0.6 then wide = wide + 1 end
+    end
+    prevX = t.x
+  end
+  for _, t in ipairs(pm.active) do if t.fork then forks = forks + 1 end end
+  local mean, var = 0, 0
+  for _, x in ipairs(xs) do mean = mean + x end
+  mean = mean / #xs
+  for _, x in ipairs(xs) do var = var + (x - mean) ^ 2 end
+  local sd = math.sqrt(var / #xs)
+  local small = 0
+  for _, dx in ipairs(dxs) do if dx < C.TARGET_DX_MIN_EASY - 1 then small = small + 1 end end
+  print(string.format("  placement: x spread sd %.0f px, %d wide jumps, patterns %s%s%s%s",
+    sd, wide, seen.scatter and "scatter " or "", seen.zigzag and "zigzag " or "",
+    seen.stairs and "stairs " or "", seen.wide and "wide" or ""))
+  check(seen.scatter and seen.zigzag and seen.stairs and seen.wide, "all placement patterns used")
+  check(sd > C.FIELD_W * 0.22, "targets spread across the field")
+  check(wide >= 10, "full-width jumps happen (" .. wide .. ")")
+  check(small == 0, "every target needs some sideways movement")
+  local fpm = PM.New(MakeRng(7))
+  PM.Reset(fpm, C.FIELD_W / 2, 150)
+  local f = 0
+  for _ = 1, 400 do
+    PM.Spawn(fpm)
+    for _, t in ipairs(fpm.active) do if t.fork and not t.counted then t.counted = true f = f + 1 end end
+  end
+  check(f > 10, "optional fork targets appear (" .. f .. ")")
+end
+
+-- 4c. Skipping: one bounce can reach the target after the next one --------------
+do
+  local skips, attempts = 0, 0
+  for seed = 1, 10 do
+    local e = MJ.Engine.New(MakeRng(seed * 977))
+    e:Start()
+    local lastIndex, aimedIndex
+    e:SetListener(function(ev, b)
+      if ev == "target" and not b.fork then
+        if aimedIndex and b.index == aimedIndex and lastIndex and b.index >= lastIndex + 2 then
+          skips = skips + 1
+        end
+        lastIndex = b.index
+        aimedIndex = nil
+      end
+    end)
+    for _ = 1, 60 * 90 do
+      if e.state ~= "playing" then break end
+      local floorY = e.lastTargetY or -math.huge
+      local main = {}
+      for _, b in ipairs(e.targets.active) do
+        if b.state == "idle" and not b.fork and b.y > floorY then main[#main + 1] = b end
+      end
+      table.sort(main, function(p, q) return p.y < q.y end)
+      local aim = main[1]
+      -- when the two next targets are low enough, aim straight at the second one
+      if not aimedIndex and main[2] and e.lastTargetY and main[2].y - e.lastTargetY < 300 then
+        aimedIndex = main[2].index
+        attempts = attempts + 1
+      end
+      if aimedIndex then
+        for _, b in ipairs(main) do if b.index == aimedIndex then aim = b end end
+      end
+      e:Jump()
+      e:Update(1 / 60, aim and aim.cx or e.murky.x)
+    end
+  end
+  print(string.format("  skips: %d targets skipped over in %d attempts", skips, attempts))
+  check(skips >= 10, "a bounce can skip a target and land on the next one")
+end
+
+-- 4d. A bounce reaches two targets up at most, however close they are --------------
+do
+  local bounces, touched3, worstMargin, skips = 0, 0, math.huge, 0
+  for seed = 1, 12 do
+    local e = MJ.Engine.New(MakeRng(seed * 4099))
+    e:Start()
+    local touch3, maxY, land2
+    local function Track(refY, aboveY)
+      local main = {}
+      for _, t in ipairs(e.targets.active) do
+        if t.state == "idle" and not t.fork and t.y > aboveY then main[#main + 1] = t end
+      end
+      table.sort(main, function(p, q) return p.y < q.y end)
+      local t3 = main[C.JUMP_TARGETS + 1]
+      touch3 = t3 and (t3.y - C.MURKY_H * 0.5 - t3.h * 0.5) or nil
+      local t2 = main[C.JUMP_TARGETS]
+      land2 = t2 and (t2.y + C.MURKY_H * 0.5 + t2.h * 0.5) or nil
+      maxY = refY
+    end
+    e:SetListener(function(ev, b)
+      if ev == "target" or ev == "whelp" then
+        if touch3 and maxY >= touch3 then touched3 = touched3 + 1 end
+        if touch3 then worstMargin = math.min(worstMargin, touch3 - maxY) end
+        if ev == "target" then Track(e.murky.y, b.y + C.SIBLING_DY) else Track(e.murky.y, e.murky.y) end
+        bounces = bounces + 1
+      end
+    end)
+    for _ = 1, 60 * 90 do
+      if e.state ~= "playing" or e.falling then break end
+      e:Jump()
+      -- the apex depends only on the bounce speed, not on where the bot steers
+      e:Update(1 / 60, BotTarget(e))
+      if e.murky.y > (maxY or 0) then maxY = e.murky.y end
+    end
+  end
+  print(string.format("  %d bounces, closest approach to the third target %.1f px", bounces, worstMargin))
+  check(bounces > 300, "many bounces checked")
+  check(touched3 == 0, "a bounce never reaches the third target up (" .. touched3 .. ")")
+end
+
+-- 4e. ...but it does reach the second one (you can skip a target) -----------------
+do
+  local MJP = MJ.Physics
+  local e = MJ.Engine.New(MakeRng(321))
+  e:Start()
+  local ok, total = 0, 0
+  for _ = 1, 60 * 40 do
+    if e.state ~= "playing" or e.falling then break end
+    e:Jump()
+    e:Update(1 / 60, BotTarget(e))
+  end
+  -- every bounce speed the engine picks for the current targets reaches the 2nd one
+  for _, t in ipairs(e.targets.active) do
+    if t.state == "idle" and not t.fork then
+      local refY = t.y + C.MURKY_H * 0.5 + t.h * 0.5
+      local v = e:BounceSpeed(refY, t.y + C.SIBLING_DY)
+      local main = {}
+      for _, q in ipairs(e.targets.active) do
+        if q.state == "idle" and not q.fork and q.y > t.y + C.SIBLING_DY then main[#main + 1] = q end
+      end
+      table.sort(main, function(p, q) return p.y < q.y end)
+      if main[2] then
+        total = total + 1
+        local need = main[2].y + C.MURKY_H * 0.5 + main[2].h * 0.5 - refY
+        if MJP.ApexHeight(v) >= need then ok = ok + 1 end
+      end
+    end
+  end
+  check(total > 3 and ok == total, string.format("the bounce reaches the second target up (%d/%d)", ok, total))
+end
+
+-- 5. Difficulty: targets get smaller and gaps larger --------------------------------
+do
+  local e = MJ.Engine.New(MakeRng(99))
+  e:Start()
+  local early, late = {}, {}
+  e:SetListener(function(ev, b)
+    if ev == "target" then
+      if b.index <= 20 then early[#early + 1] = b.scale end
+      if b.index >= 400 then late[#late + 1] = b.scale end
+    end
+  end)
+  Run(e, 900, 60, true)
+  local function avg(t) local s = 0 for _, v in ipairs(t) do s = s + v end return #t > 0 and s / #t or 0 end
+  print(string.format("  scale early %.2f, late %.2f (late samples %d, height %d yd)",
+    avg(early), avg(late), #late, MJ.ScoreManager.ToYards(e.score.maxHeight)))
+  check(#late == 0 or avg(late) < avg(early) - 0.2, "targets shrink with height")
+end
+
+-- 6. Missing the targets ends the game ---------------------------------------------
+do
+  local e = MJ.Engine.New(MakeRng(5))
+  e:Start()
+  local over
+  e:SetListener(function(ev, r) if ev == "gameover" then over = r end end)
+  Run(e, 20, 60, true)              -- climb a bit
+  local targets = e.score.targets
+  Run(e, 30, 60, false, 0)          -- then stop chasing targets (left edge)
+  Run(e, 30, 60, false, C.FIELD_W)  -- and the right edge
+  check(e.state == "gameover", "game over after missing targets")
+  check(over and over.targets >= targets, "results reported")
+end
+
+-- 6b. After a miss Murky falls, faster and faster, back to the start ---------------
+do
+  local e = MJ.Engine.New(MakeRng(6))
+  e:Start()
+  local fellAt, overAt
+  e:SetListener(function(ev) if ev == "fall" then fellAt = e.time elseif ev == "gameover" then overAt = e.time end end)
+  while e.time < 60 and e.score.targets < 25 and e.state == "playing" do e:Update(1 / 60, BotTarget(e)) end
+  local height = e.murky.y
+  local prevVy, accelerating, minCamFrac = 0, true, 1
+  for _ = 1, 60 * 30 do
+    if e.state ~= "playing" then break end
+    e:Update(1 / 60, e.falling and e.murky.x or (e.murky.x < C.FIELD_W / 2 and C.FIELD_W or 0))
+    if e.falling and e.state == "playing" then
+      if e.murky.vy > prevVy + 0.001 then accelerating = false end
+      prevVy = e.murky.vy
+      local f = (e.murky.y - e.camera.y) / C.FIELD_H
+      if f < minCamFrac then minCamFrac = f end
+    end
+  end
+  check(fellAt ~= nil and overAt ~= nil and e.state == "gameover", "missing starts a fall that ends the run")
+  local dur = (overAt or 0) - (fellAt or 0)
+  print(string.format("  fall from %.0f px took %.2f s", height, dur))
+  check(dur <= C.FALL_TIME_MAX + 0.05 and dur >= C.FALL_TIME_MIN - 0.05, "fall time within bounds")
+  check(accelerating, "the fall keeps speeding up")
+  check(math.abs(e.murky.y - e:GroundCenter()) < 0.01, "lands back at the start")
+  check(minCamFrac > -0.05, "the camera follows the fall")
+  check(e.results.height > 0 and e.results.targets >= 20, "results keep the height reached")
+  -- on the results screen Murky still walks on the snow after the mouse
+  for _ = 1, 120 do e:Update(1 / 60, 60) end
+  check(e.state == "gameover" and math.abs(e.murky.x - 60) < 2 and e.murky.y == e:GroundCenter(),
+    "walks on the snow after the run")
+  check(e:GetMurkyAnim() == "idle", "idle animation when standing")
+end
+
+-- 7. Whelps double the score ------------------------------------------------------------
+do
+  local sm = MJ.ScoreManager.New()
+  MJ.ScoreManager.AddTarget(sm)
+  MJ.ScoreManager.AddTarget(sm)
+  check(sm.score == 30, "10 + 20 points")
+  MJ.ScoreManager.ApplyWhelp(sm)
+  check(sm.score == 60 and sm.whelps == 1, "whelp x2")
+
+  -- in a real run, a whelp collision fires and doubles
+  local caught = 0
+  for seed = 1, 20 do
+    local e = MJ.Engine.New(MakeRng(seed * 31))
+    e:Start()
+    e:SetListener(function(ev, _, newScore)
+      if ev == "whelp" then caught = caught + 1 end
+    end)
+    -- bot that also chases whelps near its height
+    local dt = 1 / 60
+    for _ = 1, 60 * 120 do
+      if e.state ~= "playing" then break end
+      local x = BotTarget(e)
+      for _, b in ipairs(e.whelps.active) do
+        -- like a player: only go for a whelp while rising toward it
+        if b.state == "fly" and e.murky.vy > 150 and b.y > e.murky.y
+          and b.y - e.murky.y < 100 and math.abs(b.x - e.murky.x) < 140 then x = b.x end
+      end
+      e:Update(dt, x)
+    end
+  end
+  print("  whelps caught by the bot in 20 runs: " .. caught)
+  check(caught > 0, "whelps can be caught")
+end
+
+-- 8. Frame-rate independence ------------------------------------------------------------
+do
+  local function trajectory(fps)
+    local e = MJ.Engine.New(MakeRng(1234))
+    e:Start()
+    e:Jump()
+    local dt = 1 / fps
+    local samples = {}
+    local t, nextSample = 0, 0.5
+    while t < 3.0 do
+      e:Update(dt, 400)
+      t = t + dt
+      if t >= nextSample - 1e-9 then
+        samples[#samples + 1] = { e.murky.x, e.murky.y }
+        nextSample = nextSample + 0.5
+      end
+    end
+    return samples, e.score.targets
+  end
+  local a, ba = trajectory(30)
+  local b, bb = trajectory(240)
+  local maxErr = 0
+  for i = 1, math.min(#a, #b) do
+    maxErr = math.max(maxErr, math.abs(a[i][1] - b[i][1]), math.abs(a[i][2] - b[i][2]))
+  end
+  print(string.format("  30 vs 240 FPS: max position difference %.2f px", maxErr))
+  check(maxErr < 15, "same trajectory at 30 and 240 FPS")
+  check(ba == bb, "same targets hit at 30 and 240 FPS")
+end
+
+-- 9. Hitch protection: a 5 s frame advances at most MAX_FRAME --------------------------
+do
+  local e = MJ.Engine.New(MakeRng(3))
+  e:Start()
+  e:Update(5, 290)
+  check(math.abs(e.time - C.MAX_FRAME) < C.STEP + 1e-9, "long frame clamped")
+end
+
+-- 10. Pause stops the simulation ---------------------------------------------------------
+do
+  local e = MJ.Engine.New(MakeRng(4))
+  e:Start()
+  e:Jump()
+  e:Update(0.1, 290)
+  e:Pause()
+  local y, t = e.murky.y, e.time
+  e:Update(1, 100)
+  check(e.state == "paused" and e.murky.y == y and e.time == t, "paused engine does not move")
+  e:Resume()
+  e:Update(0.1, 290)
+  check(e.time > t, "resumes")
+end
+
+-- 11. Record ------------------------------------------------------------------------------
+do
+  local best = {}
+  local isNew = MJ.ScoreManager.CommitRecord(best, { score = 100, targets = 3, whelps = 0, height = 12 }, 1)
+  check(isNew and best.score == 100 and best.games == 1, "first record")
+  isNew = MJ.ScoreManager.CommitRecord(best, { score = 50, targets = 2, whelps = 0, height = 20 }, 2)
+  check(not isNew and best.score == 100 and best.bestHeight == 20 and best.games == 2, "lower score keeps record")
+end
+
+-- 12. Camera keeps Murky on screen while climbing -------------------------------------
+do
+  local e = MJ.Engine.New(MakeRng(77))
+  e:Start()
+  local worstTop, worstBottom = 0, 1
+  for _ = 1, 60 * 60 do
+    if e.state ~= "playing" then break end
+    e:Update(1 / 60, BotTarget(e))
+    if e.state == "playing" and not e.falling then
+      local f = (e.murky.y - e.camera.y) / C.FIELD_H
+      if f > worstTop then worstTop = f end
+      if e.score.targets > 3 and f < worstBottom then worstBottom = f end
+    end
+  end
+  print(string.format("  murky screen position range %.2f .. %.2f of the field", worstBottom, worstTop))
+  check(worstTop <= C.CAMERA_TOP_MARGIN + 0.01, "murky never leaves through the top")
+end
+
+print(string.format("%d passed, %d failed", passed, failed))
+if failed > 0 then
+  error("core tests failed")
+end
