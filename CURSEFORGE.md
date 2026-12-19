@@ -29,7 +29,7 @@ Todo lo necesario para llenar el formulario de **Create Project** en la consola 
 | Source code | `https://github.com/Shadhuntdev/MurkyJourney` |
 | Issues | `https://github.com/Shadhuntdev/MurkyJourney/issues` |
 | Wiki | (vacío) |
-| Donation | (vacío, o tu enlace si tienes uno) |
+| Donation | Tipo **Ko-fi**, valor `shadhunt` (si pide la URL completa: `https://ko-fi.com/shadhunt`) |
 
 ## 3. Summary (resumen corto)
 
@@ -66,7 +66,7 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 
 - Mouse-only controls: smooth, easy to learn, hard to master.
 - Original hand-drawn style art: Murky, whelps and 12 zones, from the meadows of Elwynn to the lava of the Burning Steppes.
-- Your best score, best height and games played are saved per account.
+- Your record and your 10 best games (High Scores, with the zone you reached) are saved per account.
 - The game pauses on its own when you hide the window or enter combat.
 - Lightweight: a single update loop and no garbage created while playing.
 - Safe: it does not touch Blizzard frames, protected functions or your character. It only reads the cursor position.
@@ -95,6 +95,10 @@ Classic clients are not supported yet.
 ## Feedback
 
 Found a bug or have an idea? Open an issue on [GitHub](https://github.com/Shadhuntdev/MurkyJourney/issues).
+
+## Support
+
+Murky's Journey is free and always will be. If you enjoy it, you can buy me a coffee on [Ko-fi](https://ko-fi.com/shadhunt). Thank you!
 
 ---
 
@@ -145,5 +149,7 @@ CurseForge no tiene descripciones por idioma; si quieres, agrégala al final de 
 - Si fallas los objetivos, Murky cae hasta el suelo y termina la partida.
 - Cada 50 objetivos llegas a una **zona** nueva, según tu facción: Bosque de Elwynn o Durotar al principio, hasta Cuna del Invierno y las Tierras de la Peste del Este.
 
-Tu récord, tu altura máxima y las partidas jugadas se guardan por cuenta. El juego está en inglés y en español.
+Tu récord y tus 10 mejores partidas (con la zona a la que llegaste) se guardan por cuenta. El juego está en inglés y en español.
+
+El addon es gratis. Si te gusta, puedes apoyarlo en [Ko-fi](https://ko-fi.com/shadhunt).
 ```

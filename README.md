@@ -130,6 +130,10 @@ The same as TooltipExtraData: `.github/workflows/release.yml` runs the BigWigs p
 
 The project logo is `Images/logo.png` (512×512 PNG): use it as the CurseForge project avatar. In the game, the addon list icon (`## IconTexture` in the TOC) is `Assets/logo_icon.tga` (128×128): the same badge with only Murky's face, because the text cannot be read at 16-20 px. Both come from `logo()` in `scripts/build-assets.py`; the lettering is drawn by the script, no font file is used. The character in the logo uses Murky's new design from `scripts/murky-concepts.py` (the game sprites use the side view in `scripts/murky-profile.py`).
 
+## Support
+
+The addon is free. If you enjoy it, you can support it on [Ko-fi](https://ko-fi.com/shadhunt). The link is only on the project pages, never inside the game.
+
 ## License
 
 [MIT](LICENSE). The code and all the art in this repository are original and covered by that license.

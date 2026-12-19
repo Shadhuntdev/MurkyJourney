@@ -7,6 +7,9 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- Ko-fi link for donations (`https://ko-fi.com/shadhunt`): `.github/FUNDING.yml` (Sponsor button on GitHub), README and the CurseForge texts. Nothing in the game asks for donations.
+
 ## [0.1.0-beta] - 2026-12-19
 
 First public version (CurseForge beta). Not yet tested in the game client: see `COMPATIBILITY.md`.
