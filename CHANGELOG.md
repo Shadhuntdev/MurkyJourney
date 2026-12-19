@@ -7,6 +7,10 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.0-beta] - 2026-12-19
+
+First public version (CurseForge beta). Not yet tested in the game client: see `COMPATIBILITY.md`.
+
 ### Added
 - **Main menu** (replaces the start screen) with three buttons:
   - **New Game** starts a new run.
@@ -59,7 +63,9 @@ and this project follows Semantic Versioning.
 - The sky texture is cropped correctly when the field is wider than it is tall.
 - A target the Murloc was falling onto could disappear: targets were recycled closer below the view than the camera could still drop back.
 
-## [0.1.0] - 2026-12-16
+## [0.1.0-alpha] - 2026-12-16
+
+Development demo, not published.
 
 ### Added
 - First playable demo: a mouse-controlled vertical climbing minigame with a Murloc, bells and birds, in a winter night setting.
