@@ -388,9 +388,12 @@ def target():
         return ((220, 236, 255), (1 - d / 31.0) ** 2 * 0.35)
 
     cv.field(0, 0, 64, 64, halo)
-    disc = Ellipse(32, 32, 21, 21)
-    cv.group([(disc, lambda x, y: mix((255, 255, 255), (214, 228, 246), (y - 14) / 36.0))],
-             (150, 180, 220), 1.4)
+    # sombra suave y borde azul oscuro: el circulo se ve igual sobre un cielo
+    # de noche que sobre uno de dia (Elwynn, Tanaris...)
+    cv.fill(Ellipse(32, 33.5, 23.5, 23.5), (16, 24, 48), alpha=0.35)
+    disc = Ellipse(32, 32, 20, 20)
+    cv.group([(disc, lambda x, y: mix((255, 255, 255), (206, 222, 244), (y - 14) / 36.0))],
+             (26, 38, 74), 2.8)
     cv.fill(Ellipse(26, 25, 7, 4, -0.6), (255, 255, 255), alpha=0.8)
     return cv
 
@@ -909,6 +912,10 @@ def main():
         ("trees_far", trees_far),
         ("ground", ground),
     ]
+    # zonas dibujadas (scripts/zones.py): <zona>_sky, <zona>_far, <zona>_ground
+    zones = load_script("zones", "zones.py")
+    for zone, (fsky, ffar, fground) in zones.ZONES.items():
+        jobs += [(zone + "_sky", fsky), (zone + "_far", ffar), (zone + "_ground", fground)]
     results = {}
     for name, fn in jobs:
         rows = fn().pixels()

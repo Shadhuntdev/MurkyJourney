@@ -76,6 +76,7 @@ end
 function W.Button(parent, text, width, height, onClick, fontSize)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(width, height)
+  local disabled = false
 
   local bg = b:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
@@ -105,12 +106,15 @@ function W.Button(parent, text, width, height, onClick, fontSize)
   end
   paint("normal")
 
-  b:SetScript("OnEnter", function() paint("hover") end)
+  b:SetScript("OnEnter", function()
+    if not disabled then paint("hover") end
+  end)
   b:SetScript("OnLeave", function()
     paint("normal")
     label:SetPoint("CENTER", 0, 0)
   end)
   b:SetScript("OnMouseDown", function()
+    if disabled then return end
     paint("down")
     label:SetPoint("CENTER", 1, -1)
   end)
@@ -119,12 +123,21 @@ function W.Button(parent, text, width, height, onClick, fontSize)
     label:SetPoint("CENTER", 0, 0)
   end)
   b:SetScript("OnClick", function()
+    if disabled then return end
     API.PlayClick()
     onClick()
   end)
 
   function b:SetLabel(t)
     label:SetText(t)
+  end
+
+  -- A disabled button is dimmed and ignores clicks (a plain flag: works the
+  -- same on every client).
+  function b:SetEnabled(enabled)
+    disabled = not enabled
+    b:SetAlpha(enabled and 1 or 0.4)
+    paint("normal")
   end
 
   return b

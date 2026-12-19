@@ -21,14 +21,27 @@ To replace a sprite with hand-made art, keep the **name, size and format**. The 
 | `murky_title.tga` | 256×256 | start screen illustration (apex pose) | 200×200 |
 | `icon.tga` | 64×64 | window header | 30×30 |
 | `logo_icon.tga` | 128×128 | the logo badge with only the face (no text): TOC `IconTexture` (addon list, addon compartment). The full logo with the name is `Images/logo.png` (512×512, CurseForge) | as the client draws it |
-| `target.tga` | 64×64 | temporary target: white circle with a soft halo | 23 × scale (0.6–1.08) |
+| `target.tga` | 64×64 | temporary target: white circle with a dark navy outline and a soft shadow, visible on any sky | 23 × scale (0.6–1.08) |
 | `target_ring.tga` | 64×64 | impact flash (additive blend) | grows up to ~2.6× the target |
 | `glow.tga` | 64×64 | soft halo: target glow, snowflakes | various |
 | `whelp_fly1.tga` … `whelp_fly4.tga` | 64×64 | the whelp (original baby dragon, the x2 bonus): 4-frame wing flap, facing right (flipped with texcoords) | 40×40 |
-| `bg_sky.tga` | 512×512 | night sky, moon, stars, faint aurora | cropped to the field's aspect ratio, 580×628 |
+| `bg_sky.tga` | 512×512 | Winterspring: night sky, moon, stars, faint aurora | cropped to the field's aspect ratio, 580×628 |
 | `trees_far.tga` | 512×128 | far pines (parallax 0.3), wraps horizontally | 580×145 |
 | `ground.tga` | 512×128 | snowy ground and near pines; its surface sits ~45 px above the bottom edge (`GROUND_Y`) | 580×145 |
+| `elwynn_sky.tga`, `elwynn_far.tga`, `elwynn_ground.tga` | 512×512, 512×128, 512×128 | Elwynn Forest: blue day sky, castle on a hill, green hills with oaks / oaks / meadow, fence, flowers | as `bg_sky`, `trees_far`, `ground` |
+| `westfall_sky.tga`, `westfall_far.tga`, `westfall_ground.tga` | 512×512, 512×128, 512×128 | Westfall: warm afternoon, farmhouse and windmills, golden fields / wheat, scarecrow, windmill / dirt, hay bale, pumpkins | as `bg_sky`, `trees_far`, `ground` |
+| `duskwood_sky.tga`, `duskwood_far.tga`, `duskwood_ground.tga` | 512×512, 512×128, 512×128 | Duskwood: night, full moon, ruined tower, dead trees, fog / dead trees in the fog / dark grass, tombstones, lantern | as `bg_sky`, `trees_far`, `ground` |
+| `durotar_sky.tga`, `durotar_far.tga`, `durotar_ground.tga` | 512×512, 512×128, 512×128 | Durotar: warm sky, mesas, rock spires, palisade and watchtower / rocks, palisade / red dirt, rocks, cacti | as `bg_sky`, `trees_far`, `ground` |
+| `barrens_sky.tga`, `barrens_far.tga`, `barrens_ground.tga` | 512×512, 512×128, 512×128 | The Barrens: savanna, acacias, termite mounds / acacias, tall dry grass / dry earth, thorn bushes | as `bg_sky`, `trees_far`, `ground` |
+| `thousandneedles_sky.tga`, `thousandneedles_far.tga`, `thousandneedles_ground.tga` | 512×512, 512×128, 512×128 | Thousand Needles: rock needles at three depths and a rope bridge / needle bases / canyon sand, rocks | as `bg_sky`, `trees_far`, `ground` |
+| `stranglethorn_sky.tga`, `stranglethorn_far.tga`, `stranglethorn_ground.tga` | 512×512, 512×128, 512×128 | Stranglethorn Vale: humid sky, stepped troll ruin, jungle canopy and palms / palms, ferns / jungle floor, ruin stones, flowers | as `bg_sky`, `trees_far`, `ground` |
+| `tanaris_sky.tga`, `tanaris_far.tga`, `tanaris_ground.tga` | 512×512, 512×128, 512×128 | Tanaris: big sun, dunes, obelisk and broken arch / dunes, oasis palms / rippled sand, skull | as `bg_sky`, `trees_far`, `ground` |
+| `ungoro_sky.tga`, `ungoro_far.tga`, `ungoro_ground.tga` | 512×512, 512×128, 512×128 | Un'Goro Crater: crater walls, smoking volcano, tree ferns / tree ferns / lush grass, glowing crystals | as `bg_sky`, `trees_far`, `ground` |
+| `burningsteppes_sky.tga`, `burningsteppes_far.tga`, `burningsteppes_ground.tga` | 512×512, 512×128, 512×128 | Burning Steppes: red sky, smoke, black jagged mountains, lava glow, embers / burnt rock spikes with a glowing rim / basalt with lava cracks | as `bg_sky`, `trees_far`, `ground` |
+| `plaguelands_sky.tga`, `plaguelands_far.tga`, `plaguelands_ground.tga` | 512×512, 512×128, 512×128 | Eastern Plaguelands: sickly sky, ruined walls, dead trees, green fog / dead trees, ruin / grey earth, plague puddles, mushrooms | as `bg_sky`, `trees_far`, `ground` |
 
 Murky is drawn in profile, facing right, by `scripts/murky-profile.py` (called from `build-assets.py`). The renderer flips every frame horizontally with `SetTexCoord` when Murky moves left. To replace the art, keep the 10 Murky frames with the same names and poses: 4 run frames, rise/apex/fall, and 3 idle frames (2 breathing + blink).
+
+**Zones.** Every zone has the same three layers as the winter scenery, with the same sizes and the ground surface at the same height, drawn by `scripts/zones.py` (`build-assets.py` calls it). The sky texture also holds the far landscape at its bottom, because it is the only layer seen during the whole climb. The columns above read sky / far / ground. Winterspring uses `bg_sky`, `trees_far` and `ground`. `python scripts/zones.py [zone…]` writes previews to `Images/zones/` (left: the start; right: the climb).
 
 `Images/assets_preview.png` is a contact sheet for review. It is not packaged.

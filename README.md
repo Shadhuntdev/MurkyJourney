@@ -10,14 +10,15 @@ A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby 
 
 ## How to play
 
-- Open the game with `/murkyjourney` and press **Start Game**.
+- Open the game with `/murkyjourney`. The **main menu** has **New Game**, **Continue Game** (resumes a paused run, dimmed when there is none) and **High Scores** (your 10 best games, with the zone you reached).
 - Move the **mouse** left and right: Murky follows the cursor smoothly and runs toward it (it turns around to face where it moves). You don't need to press any button.
 - Touching a **target** (for now, a white circle) bounces Murky up. The n-th target is worth n × 10 points (10, 20, 30, …). Each bounce is just high enough to land on the second target above (so you can skip one) but never reaches the third, however close together they are, and long enough to cross the whole field when a target is on the other side.
 - Catching a **whelp** (a baby dragon flying across the screen) doubles your score (×2) and bounces you up, like a target.
-- Murky starts standing on the snow: **click** the play field to make the first jump. Before the first target you can land and jump again. After that, if it misses the targets and falls out of the screen, it falls all the way back to the start (faster and faster) and the game ends when it lands.
+- Murky starts standing on the ground: **click** the play field to make the first jump. Before the first target you can land and jump again. After that, if it misses the targets and falls out of the screen, it falls all the way back to the start (faster and faster) and the game ends when it lands.
 - At the top of each jump Murky hangs in the air for a moment before it starts to fall.
-- On the results screen Murky can still walk on the snow, following the mouse.
+- On the results screen Murky can still walk on the ground, following the mouse.
 - The higher you climb, the smaller the targets get, the farther apart they are and the more they sway.
+- Every 50 targets you reach a new **zone**, following the classic leveling path of your character's faction: Elwynn Forest (Alliance) or Durotar (Horde) first, up to Winterspring and the Eastern Plaguelands. The zone name appears on screen when you get there.
 
 Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or entering combat pauses the game.
 
@@ -38,8 +39,9 @@ To install from this repository without building, copy the whole folder. Only `M
 | `/murkyjourney` (or `/murky`) | Open or close the game |
 | `/murkyjourney show` / `hide` | Open / close |
 | `/murkyjourney scale 0.8` | Window scale (0.5 – 1.5), useful at low resolutions |
+| `/murkyjourney scores` | Show the High Scores |
 | `/murkyjourney center` | Move the window back to the center |
-| `/murkyjourney resetrecord` | Delete your record |
+| `/murkyjourney resetrecord` | Delete your record and the High Scores |
 
 In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, and it keeps its position and scale between sessions.
 
@@ -49,6 +51,7 @@ In Retail the game is also in the AddOns menu on the minimap (addon compartment)
 - the best score and the height, targets and whelps of that game,
 - the highest height ever reached,
 - the number of games played,
+- the High Scores: the 10 best games (score, height, targets, whelps, zone reached, date),
 - the window position and scale.
 
 ## Project layout
@@ -74,14 +77,16 @@ MurkyJourney/
 │   ├── Widgets.lua           the addon's own fonts, borders and buttons
 │   ├── MainWindow.lua        window, header, HUD strip, clipped play field
 │   ├── HUD.lua               score bar
-│   ├── GameRenderer.lua      texture pools, parallax, snow, animations
-│   └── Menu.lua              start, pause and results screens
+│   ├── Zones.lua             zone scenery and names (the routes are in Core/Config.lua)
+│   ├── GameRenderer.lua      texture pools, parallax, snow, zone cross-fade, animations
+│   └── Menu.lua              main menu, High Scores, pause and results screens
 ├── Assets/                   original sprites (32-bit TGA), see Assets/README.md
 ├── Images/                   logo, README pictures and design sheets (not packaged)
 ├── scripts/
 │   ├── build-assets.py       generates every sprite (pure Python, no dependencies)
 │   ├── murky-profile.py      Murky in profile: the in-game sprites
 │   ├── murky-concepts.py     Murky design sheets and the logo bust
+│   ├── zones.py              the scenery of each zone (and previews in Images/zones/)
 │   ├── deploy.ps1            copies the addon into the Retail and Forever AddOns folders
 │   └── run-tests.py          runs tests/*.lua with an embedded Lua 5.1 (lupa)
 ├── tests/
@@ -121,7 +126,7 @@ Change gameplay values in `Core/Config.lua`, then run the tests again (the core 
 
 ## Releasing
 
-The same as TooltipExtraData: `.github/workflows/release.yml` runs the BigWigs packager when you push a tag `vX.Y.Z`. To upload to CurseForge, add `## X-Curse-Project-ID` to the TOC and the `CF_API_KEY` secret. `.pkgmeta` leaves the development files out of the package.
+The same as TooltipExtraData: `.github/workflows/release.yml` runs the BigWigs packager when you push a tag `vX.Y.Z`. The TOC already has the CurseForge project ID (`## X-Curse-Project-ID: 1885840`); uploads also need the `CF_API_KEY` secret in the GitHub repository. `.pkgmeta` leaves the development files out of the package.
 
 The project logo is `Images/logo.png` (512×512 PNG): use it as the CurseForge project avatar. In the game, the addon list icon (`## IconTexture` in the TOC) is `Assets/logo_icon.tga` (128×128): the same badge with only Murky's face, because the text cannot be read at 16-20 px. Both come from `logo()` in `scripts/build-assets.py`; the lettering is drawn by the script, no font file is used. The character in the logo uses Murky's new design from `scripts/murky-concepts.py` (the game sprites use the side view in `scripts/murky-profile.py`).
 

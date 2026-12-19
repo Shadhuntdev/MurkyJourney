@@ -290,7 +290,15 @@ check(win and win:IsShown(), "/murkyjourney opens the window")
 check(next(missingAssets) == nil, "all textures exist on disk")
 for file in pairs(missingAssets) do print("  missing asset: " .. file) end
 local Game, engine = MJ.Game, MJ.Game.engine
-check(Game.menu.start:IsShown(), "start screen shown")
+check(Game.menu.start:IsShown(), "main menu shown")
+check(Game.menu.continueButton._alpha == 0.4, "Continue is dimmed with no run to continue")
+Game.menu.continueButton._scripts.OnClick(Game.menu.continueButton)
+check(Game.menu.start:IsShown() and Game.engine.state == "menu", "a dimmed Continue does nothing")
+Game.menu.highScoresButton._scripts.OnClick(Game.menu.highScoresButton)
+check(Game.menu.highScores:IsShown() and not Game.menu.start:IsShown(), "High Scores button opens the list")
+check(Game.menu.hsEmpty:IsShown() and not Game.menu.hsRows[1][2]:IsShown(), "empty High Scores message")
+Game:ShowMainMenu()
+check(Game.menu.start:IsShown(), "back to the main menu")
 check(Game.window.clipped, "play field clips its children")
 local found = false
 for _, n in ipairs(UISpecialFrames) do if n == "MurkyJourneyFrame" then found = true end end
@@ -370,6 +378,53 @@ check(Game.hud.values.targets._text == tostring(targetsSeen), "HUD shows targets
 check(created.frames == before.frames and created.textures == before.textures
   and created.fontstrings == before.fontstrings, "no frames/textures created while playing")
 
+-- Zones: the scenery follows the player's faction and changes every 50 targets
+do
+  local r, Zones = Game.renderer, MJ.Zones
+  check(r.route[1] == "elwynn" and r.ground._tex:find("elwynn_ground", 1, true) ~= nil, "Alliance starts in Elwynn")
+  local played = engine.score.targets
+  engine.score.targets = math.max(played, MJ.Config.ZONE_TARGETS)
+  r:UpdateZone(engine, 1 / 60)
+  check(r.skyNext:IsShown() and r.skyNext._tex:find("westfall_sky", 1, true) ~= nil, "next zone's sky fades in")
+  check(r.zoneIndex == 2 and r.zone.id == "westfall", "zone 2 after 50 targets (" .. tostring(r.zone.id) .. ")")
+  check(r.banner._text == "Westfall", "zone name shown (" .. tostring(r.banner._text) .. ")")
+  for _ = 1, 60 * 4 do r:UpdateZone(engine, 1 / 60) end
+  check(r.sky._tex:find("westfall_sky", 1, true) and not r.skyNext:IsShown() and not r.banner:IsShown(),
+    "sky cross-fade and banner finish")
+  check(r.snowAlpha == 0, "no snow in Westfall")
+  -- every zone of both routes has its three textures on disk
+  local missing = {}
+  for _, faction in ipairs({ "Alliance", "Horde" }) do
+    for _, id in ipairs(Zones.Route(faction)) do
+      local z = Zones.Get(id)
+      check(z.name ~= id, "zone " .. id .. " has a localized name")
+      for _, path in ipairs({ z.sky, z.far, z.ground }) do
+        local rel = path:gsub("^Interface\\AddOns\\" .. ADDON .. "\\", ""):gsub("\\", "/")
+        if not fileExists(rel .. ".tga") then missing[#missing + 1] = rel end
+      end
+    end
+  end
+  check(#missing == 0, "zone textures exist (" .. table.concat(missing, ", ") .. ")")
+  check(Zones.Get("winterspring").snow and Zones.Get("tanaris").snow == false, "snow only in Winterspring")
+
+  -- a Horde character starts in Durotar; snow fades in in Winterspring
+  _G.UnitFactionGroup = function() return "Horde" end
+  Game:StartGame()
+  check(r.route[1] == "durotar" and r.sky._tex:find("durotar_sky", 1, true) ~= nil, "Horde starts in Durotar")
+  check(r.snowAlpha == 0, "no snow in Durotar")
+  local index = 0
+  for i, id in ipairs(r.route) do if id == "winterspring" then index = i end end
+  engine.score.targets = (index - 1) * MJ.Config.ZONE_TARGETS
+  for _ = 1, 60 * 4 do r:UpdateZone(engine, 1 / 60) end
+  check(r.zone.id == "winterspring" and r.snowAlpha == 1, "snow fades in in Winterspring")
+  engine.score.targets = 10000
+  r:UpdateZone(engine, 1 / 60)
+  check(r.zoneIndex == #r.route, "the last zone stays until the end")
+  _G.UnitFactionGroup = nil
+  Game:StartGame()
+  check(r.route[1] == "elwynn" and r.zoneIndex == 1, "new run starts again in the first zone")
+end
+
 -- Hiding the window pauses the game
 local y, t = engine.murky.y, engine.time
 win:Hide()
@@ -382,6 +437,18 @@ Frame(win, 1 / 60)
 check(engine.time == t, "still paused until Resume")
 Game:Resume()
 check(engine.state == "playing" and not Game.menu:IsAnyShown(), "Resume continues")
+
+-- Main menu during a run: the run pauses and Continue resumes it
+do
+  local my, mt = engine.murky.y, engine.time
+  Game:ShowMainMenu()
+  check(engine.state == "paused" and Game.menu.start:IsShown(), "main menu pauses the run")
+  check(Game.menu.continueButton._alpha == 1, "Continue is enabled while a run is paused")
+  for _ = 1, 60 do Frame(win, 1 / 60) end
+  check(engine.murky.y == my and engine.time == mt, "no simulation behind the main menu")
+  Game.menu.continueButton._scripts.OnClick(Game.menu.continueButton)
+  check(engine.state == "playing" and not Game.menu:IsAnyShown(), "Continue resumes the run")
+end
 
 -- Entering combat pauses
 FireEvent("PLAYER_REGEN_DISABLED")
@@ -419,6 +486,18 @@ check(math.abs(engine.murky.x - 120) < 2, "Murky walks on the snow on the result
 check(Game.renderer.murkyTex and (Game.renderer.murkyTex:find("murky_idle") ~= nil), "idle animation on the snow")
 check(MurkyJourneyDB.best.score >= scoreBefore and MurkyJourneyDB.best.score > 0, "record saved (" .. MurkyJourneyDB.best.score .. ")")
 check(MurkyJourneyDB.best.games == 1, "games counted")
+do
+  local list = MurkyJourneyDB.scores
+  check(#list == 1 and list[1].score == MurkyJourneyDB.best.score and list[1].zone == "elwynn",
+    "the game is in the High Scores (" .. tostring(list[1] and list[1].zone) .. ")")
+  check(Game.menu.resultBest._text:find("#1", 1, true) ~= nil, "results show the High Scores rank")
+  Game:ShowHighScores()
+  check(Game.menu.highScores:IsShown() and not Game.menu.hsEmpty:IsShown(), "High Scores list shown")
+  check(Game.menu.hsRows[1][1]._text == "1." and Game.menu.hsRows[1][4]._text == "Elwynn Forest"
+    and not Game.menu.hsRows[2][1]:IsShown(), "High Scores rows (" .. tostring(Game.menu.hsRows[1][4]._text) .. ")")
+  Game:ShowMainMenu()
+  check(Game.menu.start:IsShown() and Game.menu.continueButton._alpha == 0.4, "after game over there is nothing to continue")
+end
 local record = MurkyJourneyDB.best.score
 for _ = 1, 30 do Frame(win, 1 / 60) end   -- frames on the results screen are fine
 
@@ -442,11 +521,14 @@ created = { frames = 0, textures = 0, fontstrings = 0 }
 _G.MurkyJourneyFrame = nil
 MJ = LoadAddon(120107)
 check(MurkyJourneyDB == saved and MurkyJourneyDB.best.score == record, "record kept after /reload")
+check(#MurkyJourneyDB.scores == 1 and MurkyJourneyDB.scores[1].score == record, "High Scores kept after /reload")
 SlashCmdList.MURKYJOURNEY("")
 check(MJ.Game.menu.startRecord._text and MJ.Game.menu.startRecord._text:find("Record"), "start screen shows the record")
 
 SlashCmdList.MURKYJOURNEY("resetrecord")
-check(MurkyJourneyDB.best.score == 0, "resetrecord")
+check(MurkyJourneyDB.best.score == 0 and #MurkyJourneyDB.scores == 0, "resetrecord clears the record and the High Scores")
+SlashCmdList.MURKYJOURNEY("scores")
+check(MJ.Game.menu.highScores:IsShown() and MJ.Game.menu.hsEmpty:IsShown(), "/murkyjourney scores")
 
 -- Forever client detection ----------------------------------------------------
 _G.MurkyJourneyDB = nil
@@ -463,7 +545,9 @@ _G.MurkyJourneyDB = { dbVersion = 1, best = { score = 500, height = 40, targets 
 created = { frames = 0, textures = 0, fontstrings = 0 }
 MJ = LoadAddon(120107)
 check(MurkyJourneyDB.best.whelps == 3 and MurkyJourneyDB.best.birds == nil and MurkyJourneyDB.best.score == 500
-  and MurkyJourneyDB.dbVersion == 2, "old record migrated (birds -> whelps)")
+  and MurkyJourneyDB.dbVersion == 3, "old record migrated (birds -> whelps)")
+check(#MurkyJourneyDB.scores == 1 and MurkyJourneyDB.scores[1].score == 500 and MurkyJourneyDB.scores[1].whelps == 3,
+  "an old record becomes the first High Score")
 
 -- Unsupported clients warn once -------------------------------------------------
 _G.__lastChat = nil

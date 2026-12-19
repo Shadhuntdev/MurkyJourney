@@ -8,10 +8,30 @@ and this project follows Semantic Versioning.
 ## [Unreleased]
 
 ### Added
+- **Main menu** (replaces the start screen) with three buttons:
+  - **New Game** starts a new run.
+  - **Continue Game** resumes the paused run. It is dimmed when there is no run to continue. Opening the main menu during a run pauses it.
+  - **High Scores** shows the 10 best games: rank, score, height, zone reached and date. The best one is gold and the last game is highlighted.
+  - The pause screen and the results screen have a **Main Menu** button. On the results screen it replaces Close: the window still closes with the X in the header.
+- The results screen says when a game enters the High Scores ("#3 in the High Scores!").
+- `/murkyjourney scores` opens the High Scores.
+- High Scores are saved in `MurkyJourneyDB.scores` (`HIGH_SCORES_MAX = 10`, `ScoreManager.AddHighScore`). SavedVariables go to `dbVersion` 3: an existing record becomes the first High Score. `resetrecord` also deletes the High Scores.
+- **Zones:** the scenery changes as you climb, every 50 targets (`ZONE_TARGETS`), following the WoW Classic leveling zones. The route depends on the character's faction (`UnitFactionGroup`):
+  - Alliance: Elwynn Forest → Westfall → Duskwood → Stranglethorn Vale → Tanaris → Un'Goro Crater → Burning Steppes → Winterspring → Eastern Plaguelands.
+  - Horde: Durotar → The Barrens → Thousand Needles → Stranglethorn Vale → Tanaris → Un'Goro Crater → Burning Steppes → Winterspring → Eastern Plaguelands.
+  - A character with no faction yet uses the Alliance route. The last zone stays until the end of the run, and each new run starts again in the first one.
+  - The sky cross-fades into the next zone in 1.6 s (`ZONE_FADE_TIME`) and the zone name is shown for 3 s (`ZONE_BANNER_TIME`), in English or Spanish.
+  - Snow only falls in Winterspring (it fades in and out with the zone). Winterspring uses the original winter scenery.
+  - Every zone has original art drawn by the new `scripts/zones.py`: a sky with its far landscape (`<zone>_sky.tga`), a parallax layer (`<zone>_far.tga`) and the starting ground (`<zone>_ground.tga`). Previews are in `Images/zones/`.
+  - New files: `UI/Zones.lua` (zone id → textures and name), `Engine:GetZoneIndex()`, `API.PlayerFaction()`.
+- `CURSEFORGE.md`: the texts and steps to create the CurseForge project and connect automatic releases (not packaged).
 - MIT license (`LICENSE`), a License section in the README with a note that this is a fan-made addon, `.gitattributes` (LF line endings, CRLF for `.bat`/`.ps1`, binary images), and `X-License` / `X-Website` in the TOC.
 - Project logo: the Murloc's face on a winter-night badge with "Murky's Journey" on a ribbon (`Images/logo.png` 512×512, for CurseForge). In the game the addon list icon is the same badge with only the face (`Assets/logo_icon.tga`, 128×128), since the text cannot be read at that size. Both show Murky's new cartoon design (green-to-blue gradients, simpler face), drawn by `scripts/murky-concepts.py`. The lettering is drawn by the asset script, so no font is needed.
 
 ### Changed
+- The TOC has the CurseForge project ID (`## X-Curse-Project-ID: 1885840`), so tagged releases are uploaded to CurseForge. Its description (Notes) now talks about the zones instead of a winter night.
+- The subtitle on the main menu talks about the zones instead of a winter night.
+- Targets have a dark navy outline and a soft shadow, so they stand out on every sky, bright or dark.
 - The TOC description now says "targets" instead of "bells".
 - Murky has a new cartoon design, seen in profile as in the game: a wide frog head with a big bulging eye, orange lips and a buck tooth, orange head and neck fins, green skin that turns blue on the hands and feet, and a cream belly. Every sprite was redrawn (4 run frames, rise, apex, fall, idle breathing and blink, the title art and the window icon) with the same names, sizes and framing. The drawing lives in `scripts/murky-profile.py`, and `scripts/build-assets.py` uses it.
 - The character is now called **Murky** in the texts, the docs and the code: `MURKY_*` settings, `engine.murky`, `Engine:GetMurkyAnim()`, and the `murky_*.tga` textures (were `murloc_*`).

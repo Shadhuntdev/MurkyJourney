@@ -125,7 +125,21 @@ MJ.Config = {
   WHELP_SPEED_HARD_BONUS = 70,
   WHELP_MAX_ACTIVE = 2,
 
+  -- Zones: the background changes every ZONE_TARGETS targets. Each faction
+  -- has its own route (the first zones differ, then they are shared).
+  -- The ids map to textures and names in UI/Zones.lua.
+  ZONE_TARGETS = 50,
+  ZONE_FADE_TIME = 1.6,    -- cross-fade between two zone skies (s)
+  ZONE_BANNER_TIME = 3.0,  -- how long the zone name stays on screen (s)
+  ZONE_ROUTES = {
+    Alliance = { "elwynn", "westfall", "duskwood", "stranglethorn", "tanaris",
+                 "ungoro", "burningsteppes", "winterspring", "plaguelands" },
+    Horde = { "durotar", "barrens", "thousandneedles", "stranglethorn", "tanaris",
+              "ungoro", "burningsteppes", "winterspring", "plaguelands" },
+  },
+
   -- Score
+  HIGH_SCORES_MAX = 10,      -- games kept in the High Scores list
   TARGET_POINTS_STEP = 10,   -- the n-th target is worth n * 10 points (like the original)
   HEIGHT_UNIT = 32,        -- world pixels per displayed "yard"
 

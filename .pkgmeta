@@ -10,6 +10,7 @@ ignore:
   - tests
   - dist
   - README.md
+  - CURSEFORGE.md
   - AGENTS.md
   - COMPATIBILITY.md
   - Assets/README.md

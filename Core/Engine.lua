@@ -391,6 +391,16 @@ function Engine:GetMurkyAnim()
   return "apex"
 end
 
+-- Zone of the run: 1 at the start, +1 every ZONE_TARGETS targets, capped
+-- at routeLength (the last zone of the route repeats).
+function Engine:GetZoneIndex(routeLength)
+  local i = math.floor(self.score.targets / C.ZONE_TARGETS) + 1
+  if routeLength and i > routeLength then
+    i = routeLength
+  end
+  return i
+end
+
 -- Current difficulty 0..1 (for the HUD / debugging).
 function Engine:GetDifficulty()
   return PM.Difficulty(self.murky.y - self:GroundCenter())

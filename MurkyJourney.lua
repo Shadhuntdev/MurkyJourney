@@ -19,7 +19,10 @@ local API = MJ.API
 local Client = MJ.Client
 
 local defaults = {
-  dbVersion = 2,
+  dbVersion = 3,
+  -- High Scores: the HIGH_SCORES_MAX best games, best first
+  -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
+  scores = {},
   best = {
     score = 0,       -- best score and the stats of that game
     height = 0,
@@ -64,6 +67,11 @@ function Game:InitDB()
     best.birds = nil
   end
   CopyDefaults(MurkyJourneyDB, defaults)
+  -- dbVersion 2 only kept the record: it becomes the first High Score
+  local db = MurkyJourneyDB
+  if (db.dbVersion or 0) < 3 and #db.scores == 0 and (db.best.score or 0) > 0 then
+    MJ.ScoreManager.AddHighScore(db.scores, db.best, db.best.date)
+  end
   MurkyJourneyDB.dbVersion = defaults.dbVersion
   self.db = MurkyJourneyDB
 end
@@ -101,7 +109,7 @@ function Game:Build()
     self.engine:Jump()
   end)
 
-  self.menu:ShowStart(self.db.best)
+  self.menu:ShowStart(self.db.best, false)
 end
 
 function Game:OnUpdate(elapsed)
@@ -121,8 +129,11 @@ function Game:OnEngineEvent(event, a, b)
     self.renderer:Popup("x2!", a.x, a.y + 24, true)
   elseif event == "gameover" then
     local best = self.db.best
-    local isNew = MJ.ScoreManager.CommitRecord(best, a, API.Now())
-    self.menu:ShowResults(a, isNew, best)
+    local now = API.Now()
+    local isNew = MJ.ScoreManager.CommitRecord(best, a, now)
+    local rank = MJ.ScoreManager.AddHighScore(self.db.scores, a, now, self.renderer.zone and self.renderer.zone.id)
+    self.lastRank = rank
+    self.menu:ShowResults(a, isNew, best, rank)
   end
 end
 
@@ -131,6 +142,7 @@ function Game:StartGame()
   self.menu:HideAll()
   self.renderer:ClearPopups()
   self.engine:Start()
+  self.renderer:ResetZones()
 end
 
 function Game:Resume()
@@ -138,6 +150,24 @@ function Game:Resume()
     self.menu:HideAll()
     self.engine:Resume()
   end
+end
+
+-- Main menu. A running game is paused first; Continue resumes it.
+function Game:ShowMainMenu()
+  self:Build()
+  if self.engine.state == "playing" then
+    self.engine:Pause()
+  end
+  self.menu:ShowStart(self.db.best, self.engine.state == "paused")
+end
+
+-- High Scores; the last game's row is highlighted.
+function Game:ShowHighScores()
+  self:Build()
+  if self.engine.state == "playing" then
+    self.engine:Pause()
+  end
+  self.menu:ShowHighScores(self.db.scores, self.lastRank)
 end
 
 function Game:Pause()
@@ -201,8 +231,15 @@ function Game:ResetRecord()
     best[k] = nil
   end
   CopyDefaults(best, defaults.best)
-  if self.built and self.engine.state == "menu" then
-    self.menu:ShowStart(best)
+  local scores = self.db.scores
+  for i = #scores, 1, -1 do
+    scores[i] = nil
+  end
+  self.lastRank = nil
+  if self.built and self.menu.start:IsShown() then
+    self:ShowMainMenu()
+  elseif self.built and self.menu.highScores:IsShown() then
+    self:ShowHighScores()
   end
 end
 
@@ -233,6 +270,9 @@ SlashCmdList.MURKYJOURNEY = function(msg)
     else
       Print(L.SCALE_BAD)
     end
+  elseif cmd == "scores" then
+    Game:Show()
+    Game:ShowHighScores()
   elseif cmd == "center" then
     Game:CenterWindow()
   elseif cmd == "resetrecord" then

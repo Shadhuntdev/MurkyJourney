@@ -529,6 +529,40 @@ do
   check(worstTop <= C.CAMERA_TOP_MARGIN + 0.01, "murky never leaves through the top")
 end
 
+-- 13. Zones: +1 every ZONE_TARGETS targets, capped at the route length ---------------
+do
+  local e = MJ.Engine.New(MakeRng(8))
+  e:Start()
+  check(e:GetZoneIndex(9) == 1, "first zone at the start")
+  e.score.targets = MJ.Config.ZONE_TARGETS - 1
+  check(e:GetZoneIndex(9) == 1, "same zone before ZONE_TARGETS targets")
+  e.score.targets = MJ.Config.ZONE_TARGETS
+  check(e:GetZoneIndex(9) == 2, "next zone after ZONE_TARGETS targets")
+  e.score.targets = MJ.Config.ZONE_TARGETS * 20
+  check(e:GetZoneIndex(9) == 9, "zone capped at the last one of the route")
+  check(#MJ.Config.ZONE_ROUTES.Alliance == #MJ.Config.ZONE_ROUTES.Horde, "both routes have the same length")
+end
+
+-- 14. High Scores: sorted, ties below the older game, only the top 10 -----------------
+do
+  local SM, list = MJ.ScoreManager, {}
+  check(SM.AddHighScore(list, { score = 0, height = 0, targets = 0, whelps = 0 }, 1) == nil and #list == 0,
+    "a game with no points is not listed")
+  check(SM.AddHighScore(list, { score = 100, height = 5, targets = 4, whelps = 0 }, 1, "elwynn") == 1, "first score rank 1")
+  check(SM.AddHighScore(list, { score = 300, height = 9, targets = 7, whelps = 1 }, 2, "westfall") == 1, "higher score goes first")
+  check(SM.AddHighScore(list, { score = 100, height = 6, targets = 4, whelps = 0 }, 3, "elwynn") == 3, "a tie goes below the older game")
+  check(list[1].score == 300 and list[1].zone == "westfall" and list[1].date == 2 and list[2].date == 1, "entries keep their data")
+  for i = 1, 20 do
+    SM.AddHighScore(list, { score = 1000 + i, height = 1, targets = 1, whelps = 0 }, 10 + i)
+  end
+  check(#list == MJ.Config.HIGH_SCORES_MAX and list[1].score == 1020 and list[10].score == 1011, "only the top 10 are kept")
+  check(SM.AddHighScore(list, { score = 50, height = 1, targets = 1, whelps = 0 }, 99) == nil and #list == 10,
+    "a score below the top 10 is not listed")
+  local sorted = true
+  for i = 2, #list do if list[i].score > list[i - 1].score then sorted = false end end
+  check(sorted, "the list stays sorted")
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then
   error("core tests failed")

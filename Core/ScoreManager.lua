@@ -7,6 +7,7 @@
     so the score grows faster the higher you climb.
   - A whelp doubles the accumulated score (x2).
   - The record lives in the SavedVariables table passed to CommitRecord.
+  - The High Scores list (best games first) is kept by AddHighScore.
 ]]
 local _, MJ = ...
 local C = MJ.Config
@@ -83,4 +84,36 @@ function SM.CommitRecord(best, results, timestamp)
     return true, newHeight
   end
   return false, newHeight
+end
+
+-- list: SavedVariables array of { score, height, targets, whelps, zone, date },
+-- best score first. Adds a copy of results if they make the top max (C.HIGH_SCORES_MAX by default) and drops the rest.
+-- A tie goes below the older game. Returns the rank (1..max) or nil.
+function SM.AddHighScore(list, results, timestamp, zone, max)
+  max = max or C.HIGH_SCORES_MAX
+  if (results.score or 0) <= 0 then
+    return nil
+  end
+  local rank = #list + 1
+  for i = 1, #list do
+    if results.score > (list[i].score or 0) then
+      rank = i
+      break
+    end
+  end
+  if rank > max then
+    return nil
+  end
+  table.insert(list, rank, {
+    score = results.score,
+    height = results.height,
+    targets = results.targets,
+    whelps = results.whelps,
+    zone = zone,
+    date = timestamp,
+  })
+  for i = #list, max + 1, -1 do
+    list[i] = nil
+  end
+  return rank
 end

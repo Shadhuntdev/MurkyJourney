@@ -1,12 +1,13 @@
 ## Interface: 120107, 120200, 16001
 ## Title: MurkyJourney
 ## Version: 0.1.0
-## Notes: A winter arcade minigame: guide a jumpy Murky up a night sky full of targets with your mouse.
-## Notes-esES: Minijuego arcade invernal: guía con el ratón a un Murky saltarín por un cielo lleno de objetivos.
-## Notes-esMX: Minijuego arcade invernal: guía con el ratón a un Murky saltarín por un cielo lleno de objetivos.
+## Notes: An arcade minigame: guide Murky, a jumpy baby murloc, up through the classic zones of Azeroth with your mouse.
+## Notes-esES: Minijuego arcade: guía con el ratón a Murky, un murloc saltarín, por las zonas clásicas de Azeroth.
+## Notes-esMX: Minijuego arcade: guía con el ratón a Murky, un murloc saltarín, por las zonas clásicas de Azeroth.
 ## Author: Shadhunt
 ## X-License: MIT
 ## X-Website: https://github.com/Shadhuntdev/MurkyJourney
+## X-Curse-Project-ID: 1885840
 ## IconTexture: Interface\AddOns\MurkyJourney\Assets\logo_icon
 ## AddonCompartmentFunc: MurkyJourney_OnAddonCompartmentClick
 ## SavedVariables: MurkyJourneyDB
@@ -28,6 +29,7 @@ Core\Engine.lua
 UI\Widgets.lua
 UI\MainWindow.lua
 UI\HUD.lua
+UI\Zones.lua
 UI\GameRenderer.lua
 UI\Menu.lua
 

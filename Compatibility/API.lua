@@ -94,6 +94,17 @@ function API.PlayClick()
   end
 end
 
+-- Faction of the player's character: "Alliance" or "Horde". A character with
+-- no faction yet (a Pandaren before choosing) or a client without
+-- UnitFactionGroup gets "Alliance".
+function API.PlayerFaction()
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  if faction == "Horde" then
+    return "Horde"
+  end
+  return "Alliance"
+end
+
 function API.GetFontPath()
   return STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 end

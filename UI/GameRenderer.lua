@@ -10,7 +10,7 @@
   point replaces the previous anchor, so no ClearAllPoints is needed per frame.
 
   Draw layers (bottom to top):
-    BACKGROUND -8 sky, -6 far trees (parallax), -4 ground
+    BACKGROUND -8 sky, -7 next zone's sky (cross-fade), -6 far trees (parallax), -4 ground
     BORDER        target glows, back snowflakes
     ARTWORK       targets (0), whelps (2), Murky (4)
     OVERLAY       ring flashes (ADD), front snowflakes, score popups
@@ -20,6 +20,7 @@ local C = MJ.Config
 local API = MJ.API
 local Widgets = MJ.Widgets
 local L = MJ.L
+local Zones = MJ.Zones
 
 local Renderer = {}
 Renderer.__index = Renderer
@@ -68,24 +69,28 @@ function Renderer.Create(field, clipped)
 
   -- Sky: cropped (not stretched) to the field aspect ratio
   local sky = layer:CreateTexture(nil, "BACKGROUND", nil, -8)
-  sky:SetTexture(API.Asset("bg_sky"))
   sky:SetAllPoints()
+  -- the next zone's sky fades in over the current one
+  local skyNext = layer:CreateTexture(nil, "BACKGROUND", nil, -7)
+  skyNext:SetAllPoints()
+  skyNext:Hide()
   local aspect = C.FIELD_W / C.FIELD_H   -- the sky texture is square
-  if aspect <= 1 then
-    sky:SetTexCoord(0.5 - aspect / 2, 0.5 + aspect / 2, 0, 1)
-  else
-    local v = 1 / aspect                -- wider field: keep the full width, crop top and bottom
-    sky:SetTexCoord(0, 1, 0.5 - v / 2, 0.5 + v / 2)
+  for _, tex in ipairs({ sky, skyNext }) do
+    if aspect <= 1 then
+      tex:SetTexCoord(0.5 - aspect / 2, 0.5 + aspect / 2, 0, 1)
+    else
+      local v = 1 / aspect              -- wider field: keep the full width, crop top and bottom
+      tex:SetTexCoord(0, 1, 0.5 - v / 2, 0.5 + v / 2)
+    end
   end
   self.sky = sky
+  self.skyNext = skyNext
 
   local trees = layer:CreateTexture(nil, "BACKGROUND", nil, -6)
-  trees:SetTexture(API.Asset("trees_far"))
   trees:SetSize(C.FIELD_W, GROUND_H)
   self.trees = trees
 
   local ground = layer:CreateTexture(nil, "BACKGROUND", nil, -4)
-  ground:SetTexture(API.Asset("ground"))
   ground:SetSize(C.FIELD_W, GROUND_H)
   self.ground = ground
 
@@ -160,7 +165,99 @@ function Renderer.Create(field, clipped)
   hint:Hide()
   self.hint = hint
 
+  -- Zone name, shown for a moment when a new zone starts
+  local banner = Widgets.Font(layer, 24, "OVERLAY", 1, 0.86, 0.45)
+  banner:SetPoint("CENTER", layer, "TOP", 0, -C.FIELD_H * 0.2)
+  banner:Hide()
+  self.banner = banner
+  self.bannerT = 0
+
+  self:ResetZones()
   return self
+end
+
+-- Back to the first zone of the player's faction (new game). The faction is
+-- read again each time, in case the window was built on another character.
+function Renderer:ResetZones()
+  self.route = Zones.Route(API.PlayerFaction())
+  self.zoneIndex = 1
+  local zone = Zones.Get(self.route[1])
+  self.zone = zone
+  self.sky:SetTexture(zone.sky)
+  self.trees:SetTexture(zone.far)
+  self.ground:SetTexture(zone.ground)
+  self.skyNext:Hide()
+  self.fade = nil
+  self.banner:Hide()
+  self.bannerT = 0
+  self.snowAlpha = zone.snow and 1 or 0
+  for i = 1, #self.snow do
+    self.snow[i].tex:SetAlpha(self.snowAlpha)
+  end
+end
+
+-- Follows the engine's zone: cross-fades the sky and shows the zone name.
+-- The ground and far trees keep the first zone: they are only seen at the
+-- start (and when Murky falls all the way back to it).
+function Renderer:UpdateZone(engine, elapsed)
+  local index = engine:GetZoneIndex(#self.route)
+  if index < self.zoneIndex then
+    self:ResetZones()                   -- a new run started
+  elseif index > self.zoneIndex then
+    if self.fade then
+      self.sky:SetTexture(self.zone.sky) -- finish the previous fade at once
+    end
+    self.zoneIndex = index
+    local zone = Zones.Get(self.route[index])
+    self.zone = zone
+    self.skyNext:SetTexture(zone.sky)
+    self.skyNext:SetAlpha(0)
+    self.skyNext:Show()
+    self.fade = 0
+    self.banner:SetText(zone.name)
+    self.banner:SetAlpha(0)
+    self.banner:Show()
+    self.bannerT = C.ZONE_BANNER_TIME
+  end
+  if self.fade then
+    self.fade = self.fade + elapsed
+    local k = self.fade / C.ZONE_FADE_TIME
+    if k >= 1 then
+      self.sky:SetTexture(self.zone.sky)
+      self.skyNext:Hide()
+      self.fade = nil
+    else
+      self.skyNext:SetAlpha(k)
+    end
+  end
+  if self.bannerT > 0 then
+    self.bannerT = self.bannerT - elapsed
+    local t = C.ZONE_BANNER_TIME - self.bannerT
+    local a = 1
+    if t < 0.4 then
+      a = t / 0.4
+    elseif self.bannerT < 0.6 then
+      a = self.bannerT / 0.6
+    end
+    if self.bannerT <= 0 then
+      self.banner:Hide()
+    else
+      self.banner:SetAlpha(a < 0 and 0 or a)
+    end
+  end
+  -- the snow fades in or out with the zone
+  local want = self.zone.snow and 1 or 0
+  if self.snowAlpha ~= want then
+    local step = elapsed / C.ZONE_FADE_TIME
+    if self.snowAlpha < want then
+      self.snowAlpha = self.snowAlpha + step > want and want or self.snowAlpha + step
+    else
+      self.snowAlpha = self.snowAlpha - step < want and want or self.snowAlpha - step
+    end
+    for i = 1, #self.snow do
+      self.snow[i].tex:SetAlpha(self.snowAlpha)
+    end
+  end
 end
 
 -- Floating text at a world position (e.g. "+30" or "x2!").
@@ -213,6 +310,10 @@ function Renderer:DrawScenery(camY)
 end
 
 function Renderer:DrawSnow(elapsed, camY)
+  if self.snowAlpha <= 0 then
+    self.lastCamY = camY
+    return
+  end
   local H, W = C.FIELD_H + 20, C.FIELD_W
   local dCam = camY - self.lastCamY
   self.lastCamY = camY
@@ -404,6 +505,7 @@ end
 function Renderer:Draw(engine, elapsed)
   self.time = self.time + elapsed
   local camY = engine.camera.y
+  self:UpdateZone(engine, elapsed)
   self:DrawScenery(camY)
   self:DrawSnow(elapsed, camY)
   self:DrawTargets(engine, camY)
