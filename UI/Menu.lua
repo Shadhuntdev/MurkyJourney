@@ -119,8 +119,12 @@ function Menu.Create(field, game)
   local scores = Widgets.Button(start, L.HIGH_SCORES, 240, 34, function() game:ShowHighScores() end, 16)
   scores:SetPoint("TOP", continue, "BOTTOM", 0, -9)
   self.highScoresButton = scores
+  local share = Widgets.Button(start, L.SHARE_SCORE, 240, 34, function() game:ShareScore() end, 16)
+  share:SetPoint("TOP", scores, "BOTTOM", 0, -9)
+  share.tooltip = L.SHARE_HELP
+  self.shareButton = share
   local options = Widgets.Button(start, L.OPTIONS, 240, 34, function() game:ShowOptions() end, 16)
-  options:SetPoint("TOP", scores, "BOTTOM", 0, -9)
+  options:SetPoint("TOP", share, "BOTTOM", 0, -9)
   self.optionsButton = options
 
   local ranks = Widgets.Text(start, 12, "gold")

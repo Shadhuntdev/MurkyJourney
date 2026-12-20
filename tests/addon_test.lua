@@ -721,6 +721,22 @@ do
   check(menu.hsRows[1][1]._text == "Kaelthrin-OtherRealm", "the friends tab lists them")
   check(MJ.Boards.RankLine():find("#2", 1, true) ~= nil, "the main menu shows our place")
 
+  -- the Share button: our best to the guild and to friends who run the addon, then a pause
+  Game:ShowMainMenu()
+  n = #sent
+  menu.shareButton._scripts.OnClick(menu.shareButton)
+  Advance(5)
+  local guildMsg, friendMsg = false, false
+  for i = n + 1, #sent do
+    if sent[i].text:find("^B\t") and sent[i].channel == "GUILD" then guildMsg = true end
+    if sent[i].text:find("^FB\t") and sent[i].target == "Kaelthrin-OtherRealm" then friendMsg = true end
+  end
+  check(guildMsg and friendMsg and _G.__lastChat == MJ.L.SHARE_DONE_GUILD:format(1), "Share sends our best to the guild and friends")
+  n = #sent
+  menu.shareButton._scripts.OnClick(menu.shareButton)
+  Advance(5)
+  check(#sent == n and _G.__lastChat == MJ.L.SHARE_WAIT, "Share cannot be spammed")
+
   -- sharing off: nothing is kept or sent
   SlashCmdList.MURKYJOURNEY("share guild off")
   check(db.share.guild == false, "/murkyjourney share guild off")

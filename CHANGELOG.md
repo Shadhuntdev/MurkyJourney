@@ -7,6 +7,9 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- **Share Score** button in the main menu: sends your best game to your guild and to the friends online who run the addon right away, and says in the chat who got it. At most once every 30 seconds; held during combat like every message.
+
 ## [0.2.0-beta] - 2026-12-20
 
 ### Added

@@ -62,6 +62,12 @@ end
 local Game = {}
 MJ.Game = Game
 
+local function Print(msg)
+  if DEFAULT_CHAT_FRAME then
+    DEFAULT_CHAT_FRAME:AddMessage(msg)
+  end
+end
+
 function Game:InitDB()
   if type(MurkyJourneyDB) ~= "table" then
     MurkyJourneyDB = {}
@@ -219,6 +225,12 @@ function Game:SetSharing(scope, on)
   end
 end
 
+-- Main menu button: shares our best game now and says how it went in the chat.
+function Game:ShareScore()
+  local key, friends = MJ.Social.ShareNow()
+  Print(L[key]:format(friends))
+end
+
 function Game:ToggleSidebar()
   local w = self.db.window
   w.folded = not w.folded
@@ -326,12 +338,6 @@ function Game:ResetRecord()
 end
 
 ------------------------------------------------------------------- slash commands
-
-local function Print(msg)
-  if DEFAULT_CHAT_FRAME then
-    DEFAULT_CHAT_FRAME:AddMessage(msg)
-  end
-end
 
 SLASH_MURKYJOURNEY1 = "/murkyjourney"
 SLASH_MURKYJOURNEY2 = "/murky"
