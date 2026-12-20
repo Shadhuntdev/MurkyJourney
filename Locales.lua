@@ -9,7 +9,7 @@ local _, MJ = ...
 local L = setmetatable({}, { __index = function(_, k) return k end })
 MJ.L = L
 
-L.TITLE = "MurkyJourney"
+L.TITLE = "Murky's Journey"
 L.SUBTITLE = "Murky the jumpy little murloc, the classic zones of Azeroth, and a sky full of targets."
 L.HOWTO = "|cffffd200Click|r to make the first jump, then move the |cffffd200mouse|r to steer Murky.\n"
   .. "Touch the |cffffd200targets|r to bounce higher: each one is worth more.\n"
@@ -105,6 +105,10 @@ L.SKIN_SET = "|cff4fd1c5MurkyJourney|r: skin %s"
 L.SKIN_BAD = "|cff4fd1c5MurkyJourney|r: skins: %s"
 L.SHARE_SET = "|cff4fd1c5MurkyJourney|r: sharing %s: %s"
 L.SHARE_SCORE = "Share Score"
+L.TEST_MODE = "Test mode"
+L.SWITCH_ON = "On"       -- the test mode switch (same in every language)
+L.SWITCH_OFF = "Off"
+L.TEST_MODE_TIP = "A new zone every 10 targets instead of 50, and a click in mid-air bounces like a target. Applies to the next new game."
 L.SHARE_DONE_GUILD = "|cff4fd1c5MurkyJourney|r: your best game was shared with your guild and %d friends who run the addon."
 L.SHARE_DONE_FRIENDS = "|cff4fd1c5MurkyJourney|r: your best game was shared with %d friends who run the addon."
 L.SHARE_NOBODY = "|cff4fd1c5MurkyJourney|r: no guild, and no friend running the addon is online right now."
@@ -222,6 +226,8 @@ if locale == "esES" or locale == "esMX" then
   L.SKIN_BAD = "|cff4fd1c5MurkyJourney|r: skins: %s"
   L.SHARE_SET = "|cff4fd1c5MurkyJourney|r: compartir %s: %s"
   L.SHARE_SCORE = "Compartir puntaje"
+  L.TEST_MODE = "Modo de pruebas"
+  L.TEST_MODE_TIP = "Una zona nueva cada 10 objetivos en lugar de 50, y un clic en el aire rebota como un objetivo. Se aplica en la siguiente partida nueva."
   L.SHARE_DONE_GUILD = "|cff4fd1c5MurkyJourney|r: tu mejor partida se compartió con tu hermandad y con %d amigos que usan el addon."
   L.SHARE_DONE_FRIENDS = "|cff4fd1c5MurkyJourney|r: tu mejor partida se compartió con %d amigos que usan el addon."
   L.SHARE_NOBODY = "|cff4fd1c5MurkyJourney|r: no tienes hermandad y ningún amigo con el addon está conectado ahora."

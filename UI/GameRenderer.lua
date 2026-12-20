@@ -165,15 +165,25 @@ function Renderer.Create(field, clipped)
   hint:Hide()
   self.hint = hint
 
-  -- Zone name, shown for a moment when a new zone starts
-  local banner = Widgets.Font(layer, 24, "OVERLAY", 1, 0.86, 0.45)
-  banner:SetPoint("CENTER", layer, "TOP", 0, -C.FIELD_H * 0.2)
-  banner:Hide()
-  self.banner = banner
-  self.bannerT = 0
+  -- Zone name, always at the top of the field, as wide as half the field (SetZoneLabel)
+  local zoneLabel = Widgets.Font(layer, 20, "OVERLAY", 1, 0.86, 0.45)
+  zoneLabel:SetPoint("TOP", layer, "TOP", 0, -6)
+  zoneLabel:SetAlpha(0.85)
+  self.zoneLabel = zoneLabel
 
   self:ResetZones()
   return self
+end
+
+-- The zone name at the top: the font size is picked so it spans half the field.
+function Renderer:SetZoneLabel(name)
+  local label = self.zoneLabel
+  label:SetFont(API.GetFontPath(), 20, "OUTLINE")
+  label:SetText(name)
+  local w = label:GetStringWidth()
+  if w and w > 0 then
+    label:SetFont(API.GetFontPath(), 20 * C.FIELD_W * 0.5 / w, "OUTLINE")
+  end
 end
 
 -- Back to the first zone of the player's faction (new game). The faction is
@@ -186,10 +196,9 @@ function Renderer:ResetZones()
   self.sky:SetTexture(zone.sky)
   self.trees:SetTexture(zone.far)
   self.ground:SetTexture(zone.ground)
+  self:SetZoneLabel(zone.name)
   self.skyNext:Hide()
   self.fade = nil
-  self.banner:Hide()
-  self.bannerT = 0
   self.snowAlpha = zone.snow and 1 or 0
   for i = 1, #self.snow do
     self.snow[i].tex:SetAlpha(self.snowAlpha)
@@ -214,10 +223,7 @@ function Renderer:UpdateZone(engine, elapsed)
     self.skyNext:SetAlpha(0)
     self.skyNext:Show()
     self.fade = 0
-    self.banner:SetText(zone.name)
-    self.banner:SetAlpha(0)
-    self.banner:Show()
-    self.bannerT = C.ZONE_BANNER_TIME
+    self:SetZoneLabel(zone.name)
   end
   if self.fade then
     self.fade = self.fade + elapsed
@@ -228,21 +234,6 @@ function Renderer:UpdateZone(engine, elapsed)
       self.fade = nil
     else
       self.skyNext:SetAlpha(k)
-    end
-  end
-  if self.bannerT > 0 then
-    self.bannerT = self.bannerT - elapsed
-    local t = C.ZONE_BANNER_TIME - self.bannerT
-    local a = 1
-    if t < 0.4 then
-      a = t / 0.4
-    elseif self.bannerT < 0.6 then
-      a = self.bannerT / 0.6
-    end
-    if self.bannerT <= 0 then
-      self.banner:Hide()
-    else
-      self.banner:SetAlpha(a < 0 and 0 or a)
     end
   end
   -- the snow fades in or out with the zone

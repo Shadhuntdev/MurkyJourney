@@ -129,8 +129,8 @@ MJ.Config = {
   -- has its own route (the first zones differ, then they are shared).
   -- The ids map to textures and names in UI/Zones.lua.
   ZONE_TARGETS = 50,
+  TEST_ZONE_TARGETS = 10,  -- test mode (main menu switch): a new zone every 10 targets
   ZONE_FADE_TIME = 1.6,    -- cross-fade between two zone skies (s)
-  ZONE_BANNER_TIME = 3.0,  -- how long the zone name stays on screen (s)
   ZONE_ROUTES = {
     Alliance = { "elwynn", "westfall", "duskwood", "stranglethorn", "tanaris",
                  "ungoro", "burningsteppes", "winterspring", "plaguelands" },

@@ -58,7 +58,7 @@ function MinimapButton.Create(db, game)
     glow:Show()
     if GameTooltip then
       GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-      GameTooltip:SetText("MurkyJourney")
+      GameTooltip:SetText(L.TITLE)
       GameTooltip:AddLine(L.MINIMAP_TIP, 1, 1, 1)
       GameTooltip:Show()
     end
