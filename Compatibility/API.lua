@@ -120,3 +120,129 @@ function API.FormatDate(ts)
   end
   return date("%Y-%m-%d", ts)
 end
+
+------------------------------------------------------------------ flights
+
+-- The player is on a flight path (taxi).
+function API.OnTaxi()
+  return UnitOnTaxi and UnitOnTaxi("player") and true or false
+end
+
+-- "Thorium Point, Searing Gorge" -> "Thorium Point" (Retail adds the zone).
+local function ShortNode(name)
+  return type(name) == "string" and name:match("^%s*([^,]+)") or nil
+end
+
+local function NodePoint(slot)
+  if not TaxiNodePosition then return nil end
+  local x, y = TaxiNodePosition(slot)
+  return x and y and { x, y } or nil
+end
+
+-- Calls fn(route) when the player picks a flight on the flight map, with
+-- route = { from, to, stops = { stop 1, ..., to }, points = { origin, stop 1, ..., to } }
+-- (node names and map positions; points is nil without TaxiNodePosition).
+-- A post-hook (hooksecurefunc) only reads TakeTaxiNode's argument and the
+-- open flight map after the client ran it: it changes nothing and taints nothing.
+-- Returns false if the client lacks the API (the bar then shows no route).
+function API.HookTakeTaxi(fn)
+  if not (hooksecurefunc and TakeTaxiNode and TaxiNodeName) then
+    return false
+  end
+  hooksecurefunc("TakeTaxiNode", function(slot)
+    local fromSlot
+    if NumTaxiNodes and TaxiNodeGetType then
+      for i = 1, NumTaxiNodes() do
+        if TaxiNodeGetType(i) == "CURRENT" then
+          fromSlot = i
+          break
+        end
+      end
+    end
+    local route = {
+      from = fromSlot and ShortNode(TaxiNodeName(fromSlot)),
+      to = ShortNode(TaxiNodeName(slot)),
+      stops = {},
+    }
+    local points = fromSlot and { NodePoint(fromSlot) }
+    -- the hops of the route: each one ends at a stop, the last at the destination
+    local hops = (GetNumRoutes and TaxiGetNodeSlot) and GetNumRoutes(slot) or 0
+    for i = 1, hops do
+      local stop = TaxiGetNodeSlot(slot, i, false)
+      route.stops[i] = ShortNode(TaxiNodeName(stop))
+      if points then points[i + 1] = NodePoint(stop) end
+    end
+    if hops == 0 then
+      route.stops[1] = route.to
+    end
+    if points and #points == hops + 1 then
+      route.points = points
+    end
+    fn(route)
+  end)
+  return true
+end
+
+-- Calls fn() when the player asks to land at the next stop (the leave-vehicle
+-- button during a flight calls TaxiRequestEarlyLanding; no event tells us).
+-- Same kind of read-only post-hook as above.
+function API.HookEarlyLanding(fn)
+  if not (hooksecurefunc and TaxiRequestEarlyLanding) then
+    return false
+  end
+  hooksecurefunc("TaxiRequestEarlyLanding", function() fn() end)
+  return true
+end
+
+-- Chat channel of the player's group: "INSTANCE_CHAT", "RAID", "PARTY" or nil.
+-- Old clients have no IsInGroup: they count party and raid members instead.
+function API.GroupChannel()
+  if IsInGroup then
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
+      and not IsInGroup(LE_PARTY_CATEGORY_HOME) then
+      return "INSTANCE_CHAT"
+    end
+    if IsInRaid and IsInRaid() then
+      return "RAID"
+    end
+    return IsInGroup() and "PARTY" or nil
+  end
+  if GetNumRaidMembers and GetNumRaidMembers() > 0 then
+    return "RAID"
+  end
+  if GetNumPartyMembers and GetNumPartyMembers() > 0 then
+    return "PARTY"
+  end
+  return nil
+end
+
+-- A chat message (11.x moved SendChatMessage to C_ChatInfo). Returns true if sent.
+function API.SendChat(msg, channel)
+  local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+  if not send then
+    return false
+  end
+  return pcall(send, msg, channel) and true or false
+end
+
+------------------------------------------------------------------ options
+
+-- Adds a panel to the game's options, under AddOns: the Settings API (Retail
+-- 10.0+ and modern Classic clients) or InterfaceOptions_AddCategory (older ones).
+function API.AddOptionsPanel(panel, name)
+  panel.name = name
+  if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+    Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(panel, name))
+    return true
+  elseif InterfaceOptions_AddCategory then
+    InterfaceOptions_AddCategory(panel)
+    return true
+  end
+  return false
+end
+
+-- The addon's version from the TOC.
+function API.AddonVersion()
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  return get and get(addonName, "Version") or nil
+end

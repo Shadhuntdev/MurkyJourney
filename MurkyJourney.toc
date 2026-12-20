@@ -1,6 +1,6 @@
 ## Interface: 120107, 120200, 16001
 ## Title: MurkyJourney
-## Version: 0.3.0-beta
+## Version: 0.4.0-beta
 ## Notes: An arcade minigame: guide Murky, a jumpy baby murloc, up through the classic zones of Azeroth with your mouse.
 ## Notes-esES: Minijuego arcade: guía con el ratón a Murky, un murloc saltarín, por las zonas clásicas de Azeroth.
 ## Notes-esMX: Minijuego arcade: guía con el ratón a Murky, un murloc saltarín, por las zonas clásicas de Azeroth.
@@ -26,11 +26,13 @@ Core\WhelpManager.lua
 Core\ScoreManager.lua
 Core\Leaderboard.lua
 Core\Engine.lua
+Core\Flight.lua
 
 Social\Social.lua
 
 UI\Skins.lua
 UI\Widgets.lua
+UI\FlightBar.lua
 UI\MainWindow.lua
 UI\HUD.lua
 UI\Zones.lua
@@ -39,5 +41,6 @@ UI\Sidebar.lua
 UI\GameRenderer.lua
 UI\Menu.lua
 UI\MinimapButton.lua
+UI\OptionsPanel.lua
 
 MurkyJourney.lua

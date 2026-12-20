@@ -11,6 +11,8 @@
     | |        play field 580 x 628        |  | ranking rows     | |  sidebar (folds away)
     | |                                    |  |                  | |
     | +------------------------------------+  +------------------+ |
+    | [ flight bar (UI/FlightBar.lua)  ][ETA]  (only while a flight  |
+    |                                           opened the game)     |
     +--------------------------------------------------------------+
 
   Folding the sidebar narrows the window to the field. The window is a normal
@@ -42,6 +44,9 @@ local FIELD_TOP = TOP + HUD_H + HUD_GAP
 MainWindow.WINDOW_W_FOLDED = LEFT + C.FIELD_W + PAD + BORDER
 MainWindow.WINDOW_W = MainWindow.WINDOW_W_FOLDED + SIDE_GAP + MainWindow.SIDEBAR_W
 MainWindow.WINDOW_H = FIELD_TOP + C.FIELD_H + PAD + BORDER
+local FLIGHT_GAP = 8
+MainWindow.FLIGHT_H = MJ.FlightBar.HEIGHT + FLIGHT_GAP   -- the window grows by this during a flight
+local SIDE_H = MainWindow.WINDOW_H - TOP - PAD - BORDER
 
 MainWindow.FRAME_NAME = "MurkyJourneyFrame"
 
@@ -116,7 +121,13 @@ function MainWindow.Create(game)
   -- Sidebar slot (UI/Sidebar.lua fills it)
   local side = CreateFrame("Frame", nil, frame)
   side:SetPoint("TOPLEFT", LEFT + C.FIELD_W + SIDE_GAP, -TOP)
-  side:SetSize(MainWindow.SIDEBAR_W, MainWindow.WINDOW_H - TOP - PAD - BORDER)
+  side:SetSize(MainWindow.SIDEBAR_W, SIDE_H)
+
+  -- Flight bar slot (UI/FlightBar.lua fills it), under the field
+  local flight = CreateFrame("Frame", nil, frame)
+  flight:SetPoint("TOPLEFT", field, "BOTTOMLEFT", 0, -FLIGHT_GAP)
+  flight:SetSize(C.FIELD_W, MJ.FlightBar.HEIGHT)
+  flight:Hide()
 
   local window = {
     frame = frame,
@@ -127,6 +138,7 @@ function MainWindow.Create(game)
     field = field,
     clipped = clipped,
     side = side,
+    flight = flight,
     restartButton = restart,
     menuButton = menu,
     foldButton = fold,
@@ -143,6 +155,14 @@ function MainWindow.SetFolded(window, folded)
   window.frame:SetWidth(folded and MainWindow.WINDOW_W_FOLDED or MainWindow.WINDOW_W)
   window.foldButton:SetLabel(folded and "«" or "»")
   window.foldButton.tooltip = folded and L.SIDEBAR_SHOW or L.SIDEBAR_HIDE
+end
+
+-- Shows the flight bar slot and makes the window (and the sidebar) taller, or the reverse.
+function MainWindow.SetFlightBar(window, shown)
+  local extra = shown and MainWindow.FLIGHT_H or 0
+  window.flight:SetShown(shown)
+  window.frame:SetHeight(MainWindow.WINDOW_H + extra)
+  window.side:SetHeight(SIDE_H + extra)
 end
 
 -- Position, scale and fold from the SavedVariables.

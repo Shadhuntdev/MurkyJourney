@@ -12,6 +12,17 @@
       stops the simulation; OnHide also switches the engine to "paused" and
       the pause screen is shown when the window comes back.
     - Entering combat pauses a running game.
+
+  Flights (option "Open the game when you take a flight", on by default):
+    - Picking a flight on the flight map is read with a post-hook on
+      TakeTaxiNode (API.HookTakeTaxi): it only reads the route.
+    - On takeoff the window opens as it was left (a run waits paused) with
+      the flight bar (UI/FlightBar.lua) under the field.
+    - "Land at the next stop" (TaxiRequestEarlyLanding, also read with a
+      post-hook) moves the destination to the next stop of the route and the
+      bar and the ETA follow it (Flight.NextStop).
+    - On landing the bar goes away, a running game pauses and the flight's
+      time is kept for the route (Core/Flight.lua).
 ]]
 local addonName, MJ = ...
 local L = MJ.L
@@ -45,6 +56,10 @@ local defaults = {
   },
   minimap = { hide = false, angle = 225 },   -- UI/MinimapButton.lua
   testMode = false,        -- main menu switch: a new zone every TEST_ZONE_TARGETS targets
+  flight = {
+    autoOpen = true,       -- open the game on takeoff (Options > AddOns)
+    routes = {},           -- "From>To" -> seconds (Core/Flight.lua)
+  },
 }
 
 local function CopyDefaults(dst, src)
@@ -108,6 +123,7 @@ function Game:Build()
   self.hud = MJ.HUD.Create(self.window.hud)
   self.sidebar = MJ.Sidebar.Create(self.window.side, self)
   self.menu = MJ.Menu.Create(self.window.field, self)
+  self.flightBar = MJ.FlightBar.Create(self.window.flight, self)
 
   self.engine:SetListener(function(event, ...)
     self:OnEngineEvent(event, ...)
@@ -140,6 +156,17 @@ function Game:OnUpdate(elapsed)
   self.renderer:Draw(engine, elapsed)
   self.hud:Update(engine, self.db.best)
   self.menu:Update(elapsed)
+  local flight = self.flight
+  if flight then
+    local now = GetTime()
+    local timely = now - flight.tick < 2     -- the window was open: we see the landing on time
+    flight.tick = now
+    if not API.OnTaxi() then
+      self:OnLanding(timely)
+    elseif flight.bar then
+      self.flightBar:Update(now - flight.start)
+    end
+  end
 end
 
 function Game:OnEngineEvent(event, a, b)
@@ -256,6 +283,112 @@ function Game:OnSocialChanged()
   elseif self.menu.start:IsShown() then
     self.menu.startRanks:SetText(MJ.Boards.RankLine())
   end
+end
+
+-------------------------------------------------------------------- flights
+
+-- The player picked a flight on the flight map (route: see API.HookTakeTaxi).
+function Game:OnFlightPicked(route)
+  route.at = GetTime()
+  self.picked = route
+  -- the taxi starts a moment later; PLAYER_CONTROL_LOST should tell us, these are a fallback
+  if C_Timer and C_Timer.After then
+    C_Timer.After(0.5, function() self:CheckTaxi() end)
+    C_Timer.After(2, function() self:CheckTaxi() end)
+  end
+end
+
+-- Takeoff or landing, whichever happened. onTime: the landing event fired just now.
+function Game:CheckTaxi(onTime)
+  local on = API.OnTaxi()
+  if on and not self.flight then
+    self:OnTakeoff()
+  elseif not on and self.flight then
+    self:OnLanding(onTime)
+  end
+end
+
+function Game:OnTakeoff()
+  local now = GetTime()
+  local pick = self.picked
+  self.picked = nil
+  if not (pick and now - pick.at < 30) then
+    pick = {}
+  end
+  local key = MJ.Flight.Key(pick.from, pick.to)
+  local expected = MJ.Flight.Expected(self.db.flight.routes, key)
+  local flight = {
+    from = pick.from, to = pick.to, key = key, start = now, tick = now,
+    expected = expected,
+    total = expected,                                   -- the whole route's time
+    stops = pick.stops, fractions = MJ.Flight.Fractions(pick.points),
+    bar = self.db.flight.autoOpen and true or false,
+  }
+  self.flight = flight
+  if flight.bar then
+    self:Build()
+    MJ.MainWindow.SetFlightBar(self.window, true)
+    self.flightBar:Start(flight)
+    self.window.frame:Show()
+  end
+end
+
+-- The player asked to land at the next stop: the destination becomes that stop.
+-- If we can't tell which stop it is, the bar shows "next stop" with no ETA.
+function Game:OnEarlyLanding()
+  local flight = self.flight
+  if not flight or flight.early then
+    return
+  end
+  flight.early = true
+  local now = GetTime()
+  local i, t = MJ.Flight.NextStop(self.db.flight.routes, flight.from, flight.stops, flight.fractions,
+    flight.total, now - flight.start)
+  local stops = flight.stops
+  if i and i == #stops then
+    return               -- the next stop is the destination: nothing changes
+  end
+  if i then
+    flight.to = stops[i]
+    flight.key = MJ.Flight.Key(flight.from, flight.to)
+    flight.expected = MJ.Flight.Expected(self.db.flight.routes, flight.key) or t
+  else
+    flight.to, flight.key, flight.expected = nil, nil, nil
+  end
+  if flight.bar and self.built then
+    self.flightBar:Start(flight, now - flight.start)
+  end
+end
+
+-- record: we saw the landing on time, so the flight's time can be kept.
+function Game:OnLanding(record)
+  local flight = self.flight
+  self.flight = nil
+  if record then
+    MJ.Flight.Record(self.db.flight.routes, flight.key, GetTime() - flight.start)
+  end
+  if flight.bar and self.built then
+    MJ.MainWindow.SetFlightBar(self.window, false)
+    self:Pause()
+  end
+end
+
+-- Flight bar button: the time left, to the party or raid.
+function Game:ShareETA()
+  local flight = self.flight
+  local channel = API.GroupChannel()
+  if not (flight and flight.to and flight.expected and channel) then
+    return
+  end
+  local _, left = MJ.Flight.Progress(flight.expected, GetTime() - flight.start)
+  local s = MJ.Flight.Seconds(left)
+  local time = s >= 60 and L.ETA_MIN_SEC:format(math.floor(s / 60), s % 60) or L.ETA_SEC:format(s)
+  API.SendChat(L.ETA_MESSAGE:format(flight.to, time), channel)
+end
+
+-- Options > AddOns checkbox and /murky flight on|off.
+function Game:SetFlightAutoOpen(on)
+  self.db.flight.autoOpen = on and true or false
 end
 
 function Game:Pause()
@@ -393,6 +526,9 @@ SlashCmdList.MURKYJOURNEY = function(msg)
     local on = Game.db.minimap.hide
     Game:SetMinimapButton(on)
     Print(L.MINIMAP_SET:format(on and L.ON or L.OFF))
+  elseif cmd == "flight" and (arg == "on" or arg == "off") then
+    Game:SetFlightAutoOpen(arg == "on")
+    Print(L.FLIGHT_SET:format(arg == "on" and L.ON or L.OFF))
   elseif cmd == "resetrecord" then
     Game:ResetRecord()
     Print(L.RECORD_RESET)
@@ -411,6 +547,10 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
+-- takeoff and landing (a client without an event skips it)
+for _, e in ipairs({ "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_ENTERING_WORLD" }) do
+  pcall(events.RegisterEvent, events, e)
+end
 -- guild and friends messages and lists (Social/Social.lua); a client without an event skips it
 for _, e in ipairs(MJ.Social.EVENTS) do
   pcall(events.RegisterEvent, events, e)
@@ -420,12 +560,17 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
     Game:InitDB()
     MJ.Social.Init(Game.db, Game)
     MJ.MinimapButton.Create(Game.db, Game)
+    MJ.OptionsPanel.Create(Game)
+    API.HookTakeTaxi(function(route) Game:OnFlightPicked(route) end)
+    API.HookEarlyLanding(function() Game:OnEarlyLanding() end)
     if not Client.IsSupported() then
       Print(L.UNSUPPORTED:format(Client.Describe()))
     end
     self:UnregisterEvent("ADDON_LOADED")
   elseif event == "PLAYER_REGEN_DISABLED" then
     Game:Pause()
+  elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
+    if Game.db then Game:CheckTaxi(event == "PLAYER_CONTROL_GAINED") end
   elseif event ~= "ADDON_LOADED" then
     MJ.Social.OnEvent(event, arg1, ...)
   end

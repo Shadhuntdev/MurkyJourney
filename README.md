@@ -24,6 +24,12 @@ A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby 
 
 Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or entering combat pauses the game.
 
+### On a flight
+
+When you take a flight the game opens by itself, just as you left it (a run in progress waits on the pause screen). A bar under the play field shows the route, a gryphon (Alliance) or a wind rider (Horde) flying along it, and the time left. WoW does not say how long a flight takes, so the first time you fly a route the bar shows "New route" and times it; from then on it knows. Next to the bar, **Share ETA** tells your party or raid when you arrive. If you ask to land at the next stop (the leave-vehicle button during the flight), the bar, the time left and the ETA switch to that stop. On landing the bar goes away and a running game pauses.
+
+Turn this off in **Options → AddOns → Murky's Journey** ("Open the game when you take a flight") or with `/murkyjourney flight off`.
+
 ## Installation
 
 1. Download `MurkyJourney-x.y.z.zip` from `dist/`, or build it with `build.bat`.
@@ -47,6 +53,7 @@ To install from this repository without building, copy the whole folder. Only `M
 | `/murkyjourney minimap` | Show or hide the minimap button |
 | `/murkyjourney skin classic` | Skin: `alliance`, `horde`, `violet`, `dragon` or `classic` |
 | `/murkyjourney share guild off` | Stop (or `on`: start) sharing your best game with the guild (`guild`) or friends (`friends`) |
+| `/murkyjourney flight off` | Don't open the game on takeoff (`on`: open it, the default) |
 | `/murkyjourney resetrecord` | Delete your record and the High Scores |
 
 The logo button on the edge of the minimap opens and closes the game; drag it to move it around the minimap. In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, and it keeps its position and scale between sessions.
@@ -60,6 +67,7 @@ The logo button on the edge of the minimap opens and closes the game; drag it to
 - the High Scores: the 10 best games (score, height, targets, whelps, zone reached, date),
 - the window position, scale and whether the sidebar is folded,
 - the skin and the sharing options,
+- whether the game opens on a flight, and the time of each flight route you have flown,
 - the best game of each guildmate and friend who shares it (their name, score, height, zone, class and date), and a random install id that joins your alts into one row for others.
 
 ### What is shared
@@ -85,12 +93,14 @@ MurkyJourney/
 │   ├── WhelpManager.lua      whelps (x2)
 │   ├── ScoreManager.lua      score, stats, record
 │   ├── Leaderboard.lua       guild and friends records: checks, merges alts, ranking
-│   └── Engine.lua            state machine and fixed-step simulation
+│   ├── Engine.lua            state machine and fixed-step simulation
+│   └── Flight.lua            learned flight route times, progress and time left
 ├── Social/
 │   └── Social.lua            sharing best games with the guild and friends (addon messages)
 ├── UI/
 │   ├── Skins.lua             the five skins (colors, textures) and the restyle registry
 │   ├── Widgets.lua           the addon's own frames, panels, buttons, tabs, ribbon and badges
+│   ├── FlightBar.lua         the flight bar under the field (mount, time left, Share ETA)
 │   ├── MainWindow.lua        window, title band, HUD strip, clipped play field, sidebar slot
 │   ├── HUD.lua               score bar
 │   ├── Boards.lua            what each scoreboard tab lists (me, guild, friends)
@@ -98,7 +108,8 @@ MurkyJourney/
 │   ├── Zones.lua             zone scenery and names (the routes are in Core/Config.lua)
 │   ├── GameRenderer.lua      texture pools, parallax, snow, zone cross-fade, animations
 │   ├── Menu.lua              main menu, scoreboard tabs, options, pause and results screens
-│   └── MinimapButton.lua     the logo button on the minimap edge
+│   ├── MinimapButton.lua     the logo button on the minimap edge
+│   └── OptionsPanel.lua      the page in the game's Options → AddOns
 ├── Assets/                   original sprites (32-bit TGA), see Assets/README.md
 ├── Images/                   logo, README pictures and design sheets (not packaged)
 ├── scripts/
@@ -107,6 +118,7 @@ MurkyJourney/
 │   ├── murky-concepts.py     Murky design sheets and the logo bust
 │   ├── zones.py              the scenery of each zone (and previews in Images/zones/)
 │   ├── ui-skins.py           the frame art of each skin (window, panels, buttons, ribbon)
+│   ├── mounts.py             the gryphon and wind rider of the flight bar
 │   ├── deploy.ps1            copies the addon into the Retail and Forever AddOns folders
 │   └── run-tests.py          runs tests/*.lua with an embedded Lua 5.1 (lupa)
 ├── tests/

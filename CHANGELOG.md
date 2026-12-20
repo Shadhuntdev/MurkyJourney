@@ -7,6 +7,16 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.0-beta] - 2026-12-20
+
+### Added
+- **Flight mode.** Taking a flight opens the game just as you left it (a run in progress waits on the pause screen). A bar under the play field shows the route, a gryphon (Alliance) or a wind rider (Horde) moving with the flight, and the time left. On landing the bar goes away and a running game pauses.
+- Flight times are learned: the first flight on each route is timed and kept (`flight.routes`); until then the bar shows "New route" and the time in flight.
+- **Share ETA** button next to the flight bar: tells your party, raid or instance group when you arrive ("Arriving at Ironforge in 1 min 16 s."). Off outside a group and on routes without a known time.
+- A page in the game's options (**Options → AddOns → Murky's Journey**) with the switch "Open the game when you take a flight" (on by default), and `/murkyjourney flight on|off`.
+- **Landing at the next stop** (the leave-vehicle button during a flight) is followed: the bar, the time left and Share ETA switch to the next stop of the route. Its time comes from an earlier flight that ended there, or from its share of the whole route's time by distance; with neither the bar says "next stop" without an ETA. The real time to the stop is then kept for next time.
+- Original gryphon and wind rider sprites (`scripts/mounts.py`).
+
 ## [0.3.0-beta] - 2026-12-20
 
 ### Added

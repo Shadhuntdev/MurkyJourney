@@ -919,6 +919,8 @@ def main():
         jobs += [(zone + "_sky", fsky), (zone + "_far", ffar), (zone + "_ground", fground)]
     # marcos de la interfaz de cada skin (scripts/ui-skins.py): skin_<id>_<pieza>
     jobs += load_script("ui_skins", "ui-skins.py").jobs()
+    # monturas de la barra de vuelo (scripts/mounts.py): mount_gryphon, mount_windrider
+    jobs += load_script("mounts", "mounts.py").jobs()
     # --only <prefijo>: genera solo los archivos que empiezan asi (p. ej. --only skin_)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     if only:
