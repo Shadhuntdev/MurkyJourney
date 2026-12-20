@@ -45,6 +45,10 @@ clock, timers, sent, prefixes = 0, {}, {}, {}
 guild = { name = nil, members = {} }   -- members: the roster, as GetGuildRosterInfo names them
 friendList = {}
 inCombat = false
+-- flights, groups and the options panel
+taxi = { on = false, nodes = {}, routes = {} }   -- nodes: { name, type, x, y }; routes: slot -> its hops' slots
+inGroup = false
+chatSent, optionPanels = {}, {}
 
 -- Advances the clock and runs the timers that are due.
 local function Advance(seconds)
@@ -198,6 +202,10 @@ Methods.Frame = extend(Region, {
   end,
 })
 Methods.Button = extend(Methods.Frame, {})
+Methods.CheckButton = extend(Methods.Button, {
+  SetChecked = function(s, v) s._checked = v and true or false end,
+  GetChecked = function(s) return s._checked end,
+})
 
 local UIParent = NewObject("Frame")
 
@@ -248,6 +256,38 @@ local function SetupGlobals(toc)
   _G.GetNumGuildMembers = function() return guild.total or #guild.members end
   _G.GetGuildRosterInfo = function(i) return guild.members[i] end
   _G.InCombatLockdown = function() return inCombat end
+  _G.UnitOnTaxi = function() return taxi.on end
+  _G.NumTaxiNodes = function() return #taxi.nodes end
+  _G.TaxiNodeName = function(i) return taxi.nodes[i] and taxi.nodes[i][1] end
+  _G.TaxiNodeGetType = function(i) return taxi.nodes[i] and taxi.nodes[i][2] end
+  _G.TakeTaxiNode = function() end
+  _G.TaxiNodePosition = function(i) local n = taxi.nodes[i]; if n then return n[3], n[4] end end
+  _G.GetNumRoutes = function(i) return taxi.routes[i] and #taxi.routes[i] or 0 end
+  _G.TaxiGetNodeSlot = function(i, hop, isSource) assert(isSource == false, "hop destinations"); return taxi.routes[i][hop] end
+  _G.TaxiRequestEarlyLanding = function() end
+  _G.hooksecurefunc = function(name, post)
+    local orig = _G[name]
+    _G[name] = function(...) orig(...) post(...) end
+  end
+  _G.LE_PARTY_CATEGORY_HOME, _G.LE_PARTY_CATEGORY_INSTANCE = 1, 2
+  _G.IsInGroup = function(category) return category ~= 2 and inGroup end
+  _G.IsInRaid = function() return false end
+  _G.C_ChatInfo.SendChatMessage = function(msg, channel) chatSent[#chatSent + 1] = { msg = msg, channel = channel } end
+  _G.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and "9.9.9" or nil end }
+  if toc == 16001 then
+    -- an older options API
+    _G.Settings = nil
+    _G.InterfaceOptions_AddCategory = function(panel) optionPanels[#optionPanels + 1] = panel end
+  else
+    _G.InterfaceOptions_AddCategory = nil
+    _G.Settings = {
+      RegisterCanvasLayoutCategory = function(panel, name)
+        optionPanels[#optionPanels + 1] = panel
+        return { name = name }
+      end,
+      RegisterAddOnCategory = function(category) assert(category.name, "a category") end,
+    }
+  end
   _G.C_FriendList = {
     GetNumFriends = function() return #friendList end,
     GetFriendInfoByIndex = function(i) return friendList[i] end,
@@ -322,7 +362,8 @@ _G.MurkyJourneyDB = nil
 local MJ = LoadAddon(120107)
 check(MJ.Client.flavor == "retail" and MJ.Client.IsSupported(), "retail detected")
 check(type(MurkyJourneyDB) == "table" and MurkyJourneyDB.best.score == 0, "SavedVariables initialised")
-check(created.frames <= 3, "nothing heavy built before the game is opened (" .. created.frames .. " frames)")
+-- events, minimap button, and the options panel with its check button
+check(created.frames <= 5, "nothing heavy built before the game is opened (" .. created.frames .. " frames)")
 check(SlashCmdList.MURKYJOURNEY ~= nil and SLASH_MURKYJOURNEY1 == "/murkyjourney", "slash command registered")
 check(type(MurkyJourney_OnAddonCompartmentClick) == "function", "addon compartment function")
 do
@@ -812,6 +853,164 @@ Game:ShowMainMenu()
 SlashCmdList.MURKYJOURNEY("help")
 check(type(_G.__lastChat) == "string" and _G.__lastChat:find("/murkyjourney"), "help printed")
 
+-- Flights ----------------------------------------------------------------------
+do
+  local L = MJ.L
+  local panel = optionPanels[#optionPanels]
+  check(panel and panel.name == "Murky's Journey", "options panel registered under AddOns")
+  panel._scripts.OnShow(panel)
+  local box = MJ.OptionsPanel.check
+  check(box:GetChecked() == true and MurkyJourneyDB.flight.autoOpen == true, "open on takeoff is on by default")
+
+  -- a run is going when the window is closed
+  Game:Show()
+  Game:StartGame()
+  win:Hide()
+  check(engine.state == "paused", "closed during a run")
+  local h0 = win._h
+
+  -- pick Ironforge on the flight map, then the taxi leaves
+  taxi.nodes = { { "Stormwind, Elwynn", "CURRENT" }, { "Ironforge, Dun Morogh", "REACHABLE" } }
+  TakeTaxiNode(2)
+  check(Game.picked and Game.picked.from == "Stormwind" and Game.picked.to == "Ironforge", "the hook reads the route")
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  local bar = Game.flightBar
+  check(win:IsShown() and Game.menu.pause:IsShown(), "takeoff opens the window as it was left (paused run)")
+  check(Game.window.flight:IsShown() and win._h == h0 + MJ.MainWindow.FLIGHT_H, "the flight bar shows and the window grows")
+  check(bar.mount._tex and bar.mount._tex:find("mount_gryphon"), "Alliance flies a gryphon")
+  check(bar.route._text == L.FLIGHT_ROUTE:format("Stormwind", "Ironforge"), "route on the bar")
+  check(bar.eta._text == L.FLIGHT_NEW:format("0:00") and bar.button._alpha == 0.4, "a new route counts up; no ETA to share")
+
+  -- fly: nothing is created on the way
+  local made = created.textures + created.frames + created.fontstrings
+  for _ = 1, 62 do
+    Advance(1)
+    Frame(win, 1)
+  end
+  check(created.textures + created.frames + created.fontstrings == made, "no objects created while flying")
+  check(bar.eta._text == L.FLIGHT_NEW:format("1:02"), "time in flight counts")
+  inGroup = true
+  bar.button._scripts.OnClick(bar.button)
+  check(#chatSent == 0, "no ETA without a known route")
+
+  -- landing keeps the time
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  check(MurkyJourneyDB.flight.routes["Stormwind>Ironforge"] == 62, "the route's time is kept on landing")
+  check(not Game.window.flight:IsShown() and win._h == h0, "the bar goes away on landing")
+
+  -- the same route again, in a group, with the window open and a run going
+  Game:Resume()
+  TakeTaxiNode(2)
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  check(engine.state == "playing", "an open window keeps playing on takeoff")
+  Advance(20)
+  Frame(win, 1 / 60)
+  check(bar.eta._text == L.FLIGHT_ETA:format("0:42") and bar.button._alpha == 1, "known route: time left and ETA button on")
+  check(math.abs(bar.fill:GetWidth() - (bar.barW - 8) * 20 / 62) < 0.01, "the fill follows the progress")
+  bar.button._scripts.OnClick(bar.button)
+  check(#chatSent == 1 and chatSent[1].channel == "PARTY" and chatSent[1].msg == L.ETA_MESSAGE:format("Ironforge", "42 s"),
+    "ETA sent to the party")
+  inGroup = false
+  Advance(1)
+  Frame(win, 1 / 60)
+  check(bar.button._alpha == 0.4, "ETA button off out of a group")
+  -- landing seen by the window (the event is missed)
+  Advance(41)
+  taxi.on = false
+  Frame(win, 1 / 60)
+  check(Game.flight == nil and engine.state == "paused" and Game.menu.pause:IsShown(), "landing pauses the run")
+  check(MurkyJourneyDB.flight.routes["Stormwind>Ironforge"] == 62, "a landing seen late does not change the time")
+
+  -- Horde: a wind rider
+  _G.UnitFactionGroup = function() return "Horde" end
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  check(bar.mount._tex:find("mount_windrider") and bar.route._text == L.FLIGHT_IN_FLIGHT, "Horde flies a wind rider; unknown route")
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  _G.UnitFactionGroup = nil
+  check(MurkyJourneyDB.flight.routes["Stormwind>Ironforge"] == 62 and Game.flight == nil, "an unknown route is not kept")
+
+  -- landing at the next stop -------------------------------------------------
+  -- Stormwind -> Thelsamar -> Menethil Harbor; Thelsamar lies at 40% of the way
+  taxi.nodes = { { "Stormwind", "CURRENT", 0, 0 }, { "Thelsamar, Loch Modan", "REACHABLE", 0, 0.4 },
+    { "Menethil Harbor, Wetlands", "REACHABLE", 0, 1 } }
+  taxi.routes = { [3] = { 2, 3 } }
+  local routes = MurkyJourneyDB.flight.routes
+  TaxiRequestEarlyLanding()
+  check(Game.flight == nil, "asking to land with no flight does nothing")
+
+  -- a route with no known time: we can't tell the stop
+  TakeTaxiNode(3)
+  check(Game.picked.stops[1] == "Thelsamar" and Game.picked.stops[2] == "Menethil Harbor" and #Game.picked.points == 3,
+    "the hook reads the stops and their places")
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  Advance(10)
+  TaxiRequestEarlyLanding()
+  Frame(win, 1 / 60)
+  check(bar.route._text == L.FLIGHT_ROUTE_EARLY:format("Stormwind", L.FLIGHT_NEXT_STOP) and bar.eta._text == L.FLIGHT_NEW:format("0:10"),
+    "unknown stop: the bar says next stop, no ETA")
+  Advance(20)
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  check(routes["Stormwind>Menethil Harbor"] == nil and routes["Stormwind>Thelsamar"] == nil, "an unknown early landing keeps no time")
+
+  -- the whole route's time is known: the stop's time comes from its distance
+  routes["Stormwind>Menethil Harbor"] = 100
+  inGroup = true
+  TakeTaxiNode(3)
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  Advance(20)
+  Frame(win, 1 / 60)
+  check(bar.eta._text == L.FLIGHT_ETA:format("1:20"), "on the way to Menethil Harbor")
+  TaxiRequestEarlyLanding()
+  Frame(win, 1 / 60)
+  check(bar.route._text == L.FLIGHT_ROUTE_EARLY:format("Stormwind", "Thelsamar") and bar.eta._text == L.FLIGHT_ETA:format("0:20"),
+    "landing early: the bar heads for Thelsamar, 40% of 100 s")
+  bar.button._scripts.OnClick(bar.button)
+  check(chatSent[#chatSent].msg == L.ETA_MESSAGE:format("Thelsamar", "20 s"), "the ETA names the next stop")
+  Advance(21)
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  check(routes["Stormwind>Thelsamar"] == 41 and routes["Stormwind>Menethil Harbor"] == 100,
+    "the real time to the stop is kept, the whole route's is not touched")
+
+  -- past the last stop, the next stop is the destination: nothing changes
+  TakeTaxiNode(3)
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  Advance(50)
+  TaxiRequestEarlyLanding()
+  Frame(win, 1 / 60)
+  check(Game.flight.to == "Menethil Harbor" and bar.route._text == L.FLIGHT_ROUTE:format("Stormwind", "Menethil Harbor")
+    and bar.eta._text == L.FLIGHT_ETA:format("0:50"), "past Thelsamar: still Menethil Harbor")
+  Advance(50)
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  check(routes["Stormwind>Menethil Harbor"] == 100, "the whole route's time again")
+  inGroup = false
+  taxi.routes = {}
+
+  -- the option off: takeoff leaves the game closed
+  box:SetChecked(false)
+  box._scripts.OnClick(box)
+  check(MurkyJourneyDB.flight.autoOpen == false, "the options checkbox turns it off")
+  win:Hide()
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  check(not win:IsShown() and Game.flight and not Game.flight.bar, "no window on takeoff when off")
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  SlashCmdList.MURKYJOURNEY("flight on")
+  check(MurkyJourneyDB.flight.autoOpen == true, "/murkyjourney flight on")
+  Game:ShowMainMenu()
+end
+
 -- "/reload": load everything again with the same SavedVariables table
 local saved = MurkyJourneyDB
 created = { frames = 0, textures = 0, fontstrings = 0 }
@@ -832,6 +1031,7 @@ _G.MurkyJourneyDB = nil
 created = { frames = 0, textures = 0, fontstrings = 0 }
 MJ = LoadAddon(16001)
 check(MJ.Client.flavor == "forever" and MJ.Client.IsSupported(), "forever detected")
+check(optionPanels[#optionPanels].name == "Murky's Journey", "options panel on the older options API")
 SlashCmdList.MURKYJOURNEY("")
 MJ.Game:StartGame()
 for _ = 1, 120 do Frame(_G.MurkyJourneyFrame, 1 / 60) end

@@ -17,7 +17,8 @@ local function load(path)
 end
 
 for _, f in ipairs({ "Core/Config.lua", "Core/Physics.lua", "Core/Collision.lua", "Core/Camera.lua",
-  "Core/PlatformManager.lua", "Core/WhelpManager.lua", "Core/ScoreManager.lua", "Core/Leaderboard.lua", "Core/Engine.lua" }) do
+  "Core/PlatformManager.lua", "Core/WhelpManager.lua", "Core/ScoreManager.lua", "Core/Leaderboard.lua", "Core/Engine.lua",
+  "Core/Flight.lua" }) do
   load(f)
 end
 
@@ -617,6 +618,40 @@ do
   check(LB.OwnRow(rows) == rows[2] and LB.Count(store, "Me") == 3, "own row and count")
   local shownRows = LB.Rows(store, "Me", nil, function(n) return n ~= "Zed" end)
   check(#shownRows == 2 and LB.Count(store, "Me", function(n) return n ~= "Zed" end) == 2, "a filter leaves rows out")
+end
+
+-- Flight times (Core/Flight.lua) ------------------------------------------------
+do
+  local F = MJ.Flight
+  check(F.Key("A", "B") == "A>B" and F.Key(nil, "B") == nil and F.Key("A", "") == nil, "route keys need both names")
+  local routes = {}
+  check(not F.Record(routes, "A>B", 5) and not F.Record(routes, "A>B", 4000) and next(routes) == nil,
+    "too short or too long flights are not kept")
+  check(not F.Record(routes, nil, 60) and F.Record(routes, "A>B", 61.6) and routes["A>B"] == 62, "a flight's time is kept")
+  check(F.Expected(routes, "A>B") == 62 and F.Expected(routes, "B>A") == nil and F.Expected(routes, nil) == nil,
+    "known and unknown routes")
+  routes["X>Y"] = "bad"
+  check(F.Expected(routes, "X>Y") == nil, "a broken saved time is ignored")
+  local p, left = F.Progress(62, 31)
+  check(p == 0.5 and left == 31, "half way")
+  p, left = F.Progress(62, 70)
+  check(p == 1 and left == 0, "late flights stop at the end")
+  check(F.Progress(nil, 10) == nil, "no progress without a known time")
+  local fr = F.Fractions({ { 0, 0 }, { 0, 3 }, { 4, 3 } })
+  check(fr and math.abs(fr[1] - 3 / 7) < 1e-9 and fr[2] == 1, "stops along the route by distance")
+  check(F.Fractions({ { 0, 0 } }) == nil and F.Fractions({ { 0, 0 }, { 0, 0 } }) == nil and F.Fractions(nil) == nil,
+    "no fractions without a route")
+  local r = { ["A>B"] = 30 }
+  local i, t = F.NextStop(r, "A", { "B", "C", "D" }, nil, nil, 10)
+  check(i == 1 and t == 30, "next stop from a learned time")
+  i = F.NextStop(r, "A", { "B", "C", "D" }, nil, nil, 40)
+  check(i == nil, "past B with no time for C: can't tell")
+  i, t = F.NextStop(r, "A", { "B", "C", "D" }, { 0.25, 0.5, 1 }, 200, 40)
+  check(i == 2 and t == 100, "C's time from the whole route's by distance")
+  i, t = F.NextStop(r, "A", { "B", "C", "D" }, { 0.25, 0.5, 1 }, 200, 150)
+  check(i == 3 and t == 200, "past the last stop: the destination")
+  check(F.NextStop(r, "A", {}, nil, nil, 1) == nil and F.NextStop(r, "A", nil, nil, nil, 1) == nil, "no stops")
+  check(F.Clock(0) == "0:00" and F.Clock(41.2) == "0:42" and F.Clock(62) == "1:02" and F.Clock(-3) == "0:00", "m:ss clock")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

@@ -25,6 +25,7 @@ To replace a sprite with hand-made art, keep the **name, size and format**. The 
 | `target_ring.tga` | 64×64 | impact flash (additive blend) | grows up to ~2.6× the target |
 | `glow.tga` | 64×64 | soft halo: target glow, snowflakes | various |
 | `whelp_fly1.tga` … `whelp_fly4.tga` | 64×64 | the whelp (original baby dragon, the x2 bonus): 4-frame wing flap, facing right (flipped with texcoords) | 40×40 |
+| `mount_gryphon.tga`, `mount_windrider.tga` | 128×128 | the flight bar's mount (original art, `scripts/mounts.py`): a gryphon for the Alliance, a wind rider for the Horde, facing right | 46×46 |
 | `bg_sky.tga` | 512×512 | Winterspring: night sky, moon, stars, faint aurora | cropped to the field's aspect ratio, 580×628 |
 | `trees_far.tga` | 512×128 | far pines (parallax 0.3), wraps horizontally | 580×145 |
 | `ground.tga` | 512×128 | snowy ground and near pines; its surface sits ~45 px above the bottom edge (`GROUND_Y`) | 580×145 |
