@@ -119,9 +119,21 @@ function Menu.Create(field, game)
   local scores = Widgets.Button(start, L.HIGH_SCORES, 240, 34, function() game:ShowHighScores() end, 16)
   scores:SetPoint("TOP", continue, "BOTTOM", 0, -9)
   self.highScoresButton = scores
+  local share = Widgets.Button(start, L.SHARE_SCORE, 240, 34, function() game:ShareScore() end, 16)
+  share:SetPoint("TOP", scores, "BOTTOM", 0, -9)
+  share.tooltip = L.SHARE_HELP
+  self.shareButton = share
   local options = Widgets.Button(start, L.OPTIONS, 240, 34, function() game:ShowOptions() end, 16)
-  options:SetPoint("TOP", scores, "BOTTOM", 0, -9)
+  options:SetPoint("TOP", share, "BOTTOM", 0, -9)
   self.optionsButton = options
+
+  -- test mode switch, in a corner so the menu keeps its layout
+  local test = Widgets.Button(start, "", 130, 24, function()   -- 130: clear of the zone name above
+    game:SetTestMode(not game.db.testMode)
+  end, 11)
+  test:SetPoint("TOPLEFT", 10, -10)
+  test.tooltip = L.TEST_MODE_TIP
+  self.testModeButton = test
 
   local ranks = Widgets.Text(start, 12, "gold")
   ranks:SetPoint("TOP", options, "BOTTOM", 0, -16)
@@ -355,6 +367,7 @@ function Menu:ShowStart(best, canContinue)
   self.startRecord:SetText(RecordText(best))
   self.startRanks:SetText(Boards.RankLine())
   self.continueButton:SetEnabled(canContinue and true or false)
+  self:RefreshTestMode()
   self.start:Show()
 end
 
@@ -487,6 +500,12 @@ function Menu:RefreshOptions()
   self.scaleValue:SetText(("%d%%"):format(scale * 100 + 0.5))
   self.scaleDown:SetEnabled(scale > MJ.Game.SCALE_MIN + 0.001)
   self.scaleUp:SetEnabled(scale < MJ.Game.SCALE_MAX - 0.001)
+end
+
+function Menu:RefreshTestMode()
+  local on = self.game.db.testMode
+  self.testModeButton:SetLabel(L.TEST_MODE .. ": " .. (on and L.SWITCH_ON or L.SWITCH_OFF))
+  self.testModeButton:SetVariant(on and "primary" or "secondary")
 end
 
 function Menu:ShowPause()

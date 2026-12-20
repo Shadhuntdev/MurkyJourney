@@ -44,6 +44,7 @@ local defaults = {
     -- point, relPoint, x, y are written when the window is moved
   },
   minimap = { hide = false, angle = 225 },   -- UI/MinimapButton.lua
+  testMode = false,        -- main menu switch: a new zone every TEST_ZONE_TARGETS targets
 }
 
 local function CopyDefaults(dst, src)
@@ -61,6 +62,12 @@ end
 
 local Game = {}
 MJ.Game = Game
+
+local function Print(msg)
+  if DEFAULT_CHAT_FRAME then
+    DEFAULT_CHAT_FRAME:AddMessage(msg)
+  end
+end
 
 function Game:InitDB()
   if type(MurkyJourneyDB) ~= "table" then
@@ -156,6 +163,7 @@ end
 
 function Game:StartGame()
   self:Build()
+  self.engine.testMode = self.db.testMode and true or false
   self.menu:HideAll()
   self.renderer:ClearPopups()
   self.engine:Start()
@@ -217,6 +225,18 @@ function Game:SetSharing(scope, on)
   if self.built and self.menu.options:IsShown() then
     self.menu:RefreshOptions()
   end
+end
+
+-- Main menu switch: takes effect with the next new game.
+function Game:SetTestMode(on)
+  self.db.testMode = on and true or false
+  if self.built then self.menu:RefreshTestMode() end
+end
+
+-- Main menu button: shares our best game now and says how it went in the chat.
+function Game:ShareScore()
+  local key, friends = MJ.Social.ShareNow()
+  Print(L[key]:format(friends))
 end
 
 function Game:ToggleSidebar()
@@ -326,12 +346,6 @@ function Game:ResetRecord()
 end
 
 ------------------------------------------------------------------- slash commands
-
-local function Print(msg)
-  if DEFAULT_CHAT_FRAME then
-    DEFAULT_CHAT_FRAME:AddMessage(msg)
-  end
-end
 
 SLASH_MURKYJOURNEY1 = "/murkyjourney"
 SLASH_MURKYJOURNEY2 = "/murky"

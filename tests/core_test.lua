@@ -139,6 +139,10 @@ do
   check(e.murky.y == e:GroundCenter() and e.murky.x > 99, "waits on the snow, can run around")
   check(e:Jump() and e.murky.vy > 0 and e.murky.launchT > 0, "a click jumps (soft launch)")
   check(not e:Jump(), "no jump in the air")
+  e.testMode = true
+  e.murky.vy = -50
+  check(e:Jump() and e.murky.launchT > 0 and e.murky.vy > 0, "test mode: a click in the air bounces")
+  e.testMode = nil
   check(#e.targets.active > 5, "targets generated (" .. #e.targets.active .. ")")
   local top = 0
   for _, b in ipairs(e.targets.active) do
@@ -540,6 +544,10 @@ do
   check(e:GetZoneIndex(9) == 2, "next zone after ZONE_TARGETS targets")
   e.score.targets = MJ.Config.ZONE_TARGETS * 20
   check(e:GetZoneIndex(9) == 9, "zone capped at the last one of the route")
+  e.testMode = true
+  e.score.targets = 25
+  check(e:GetZoneIndex(9) == 3, "test mode: a new zone every TEST_ZONE_TARGETS targets")
+  e.testMode = nil
   check(#MJ.Config.ZONE_ROUTES.Alliance == #MJ.Config.ZONE_ROUTES.Horde, "both routes have the same length")
 end
 

@@ -66,11 +66,21 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 
 - Mouse-only controls: smooth, easy to learn, hard to master.
 - Original hand-drawn style art: Murky, whelps and 12 zones, from the meadows of Elwynn to the lava of the Burning Steppes.
-- Your record and your 10 best games (High Scores, with the zone you reached) are saved per account.
-- The game pauses on its own when you hide the window or enter combat.
+- **High Scores with three tabs:** your 10 best games (with the zone you reached), and the best game of each **guildmate** and **friend** who also runs Murky's Journey, ranked, yours included. A player's alts count as one.
+- **Sidebar** beside the field with your record and the top 15 of each list. Fold it away with the arrow in the title bar.
+- **5 skins:** Alliance Blue, Horde Red, Arcane Violet, Black Dragon Scale and Classic.
+- **Options:** skin, window size (50% to 150%), minimap button and sharing.
+- **Minimap button:** click to open or close the game, drag to move it around the minimap.
+- Your scores are saved per account. The game pauses on its own when you hide the window or enter combat.
 - Lightweight: a single update loop and no garbage created while playing.
-- Safe: it does not touch Blizzard frames, protected functions or your character. It only reads the cursor position.
+- Safe: it does not touch Blizzard frames, protected functions or your character.
 - English and Spanish.
+
+## Sharing with your guild and friends
+
+Only your **best game** is shared: score, height, zone, class and date. It goes out as hidden addon messages (never in chat) to your guild and to your character and Battle.net friends who also run the addon. You can also send it any time with the **Share Score** button in the main menu. Nothing is sent during combat. You only see records from your current guildmates and from people on your friends lists, and every record received is checked.
+
+Don't want to share? Turn it off in **Options**, or with `/murky share guild off` and `/murky share friends off`. Then nothing is sent or kept.
 
 ## Commands
 
@@ -80,6 +90,10 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 | `/murky show` / `/murky hide` | Open / close |
 | `/murky scale 0.8` | Window scale (0.5 – 1.5) |
 | `/murky scores` | Show the High Scores |
+| `/murky options` | Open the Options |
+| `/murky skin alliance` | Change the skin (`alliance`, `horde`, `violet`, `dragon`, `classic`) |
+| `/murky share guild off` | Stop or start sharing (`guild` or `friends`, `on` or `off`) |
+| `/murky minimap` | Show or hide the minimap button |
 | `/murky center` | Move the window back to the center |
 | `/murky resetrecord` | Delete your record and High Scores |
 
@@ -149,7 +163,9 @@ CurseForge no tiene descripciones por idioma; si quieres, agrégala al final de 
 - Si fallas los objetivos, Murky cae hasta el suelo y termina la partida.
 - Cada 50 objetivos llegas a una **zona** nueva, según tu facción: Bosque de Elwynn o Durotar al principio, hasta Cuna del Invierno y las Tierras de la Peste del Este.
 
-Tu récord y tus 10 mejores partidas (con la zona a la que llegaste) se guardan por cuenta. El juego está en inglés y en español.
+Tu récord y tus 10 mejores partidas (con la zona a la que llegaste) se guardan por cuenta. El marcador tiene tres pestañas: las tuyas, y la mejor partida de cada compañero de **hermandad** y de cada **amigo** que también usa el addon. Hay una barra lateral con tu récord y los mejores de cada lista, 5 skins, un botón en el minimapa y una pantalla de **Opciones** (skin, tamaño de la ventana, botón del minimapa y compartir). El juego está en inglés y en español.
+
+**Qué se comparte:** solo tu mejor partida (puntuación, altura, zona, clase y fecha), como mensajes ocultos de addon (nunca en el chat), con tu hermandad y tus amigos que usan el addon. Nada se envía en combate. Puedes desactivarlo en Opciones o con `/murky share guild off` y `/murky share friends off`.
 
 El addon es gratis. Si te gusta, puedes apoyarlo en [Ko-fi](https://ko-fi.com/shadhunt).
 ```

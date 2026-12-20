@@ -103,13 +103,21 @@ function Engine:Start()
   self:Emit("start")
 end
 
--- Player click: jump from the snow (only before the first target).
+-- Player click: jump from the snow (only before the first target). In test
+-- mode (self.testMode) a click in mid-air bounces like a target, with no points.
 function Engine:Jump()
-  if self.state ~= "playing" or not self.onGround or self.falling or self.score.targets > 0 then
+  if self.state ~= "playing" or self.falling then
     return false
   end
-  self.onGround = false
-  Physics.Impulse(self.murky, C.GROUND_HOP_V)
+  local m = self.murky
+  if self.onGround and self.score.targets == 0 then
+    self.onGround = false
+    Physics.Impulse(m, C.GROUND_HOP_V)
+  elseif self.testMode and not self.onGround then
+    Physics.Impulse(m, self:BounceSpeed(m.y, m.y))
+  else
+    return false
+  end
   self.jumpTimer = C.JUMP_ANIM_TIME
   self:Emit("hop")
   return true
@@ -391,10 +399,12 @@ function Engine:GetMurkyAnim()
   return "apex"
 end
 
--- Zone of the run: 1 at the start, +1 every ZONE_TARGETS targets, capped
--- at routeLength (the last zone of the route repeats).
+-- Zone of the run: 1 at the start, +1 every ZONE_TARGETS targets
+-- (TEST_ZONE_TARGETS in test mode), capped at routeLength (the last zone of
+-- the route repeats).
 function Engine:GetZoneIndex(routeLength)
-  local i = math.floor(self.score.targets / C.ZONE_TARGETS) + 1
+  local every = self.testMode and C.TEST_ZONE_TARGETS or C.ZONE_TARGETS
+  local i = math.floor(self.score.targets / every) + 1
   if routeLength and i > routeLength then
     i = routeLength
   end

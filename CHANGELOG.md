@@ -7,6 +7,17 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0-beta] - 2026-12-20
+
+### Added
+- **Test mode** switch in the top corner of the main menu: when on, a new zone starts every 10 targets instead of 50 (`TEST_ZONE_TARGETS`) and a click in mid-air bounces like a target (no points), from the next new game. Saved in `testMode`.
+- The name of the current zone is always shown at the top of the play field, sized to span half its width.
+- **Share Score** button in the main menu: sends your best game to your guild and to the friends online who run the addon right away, and says in the chat who got it. At most once every 30 seconds; held during combat like every message.
+
+### Changed
+- The window title (and the minimap button's tooltip) reads "Murky's Journey".
+- A new zone no longer flashes its name in the middle of the field: the name at the top changes instead (`ZONE_BANNER_TIME` is gone).
+
 ## [0.2.0-beta] - 2026-12-20
 
 ### Added

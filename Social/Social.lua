@@ -40,6 +40,7 @@ local REPLY_EVERY = 60        -- s between answers to the same request
 local GAP_GUILD = 0.3         -- s between messages on the guild channel
 local GAP_WHISPER = 1         -- s between whispers / Battle.net messages
 local RESCAN_DELAY = 2        -- friends list events come in bursts
+local SHARE_EVERY = 30        -- s between two manual shares
 local MAX_LEN = 250
 
 local db                      -- MurkyJourneyDB
@@ -49,6 +50,7 @@ local lastGuildReply = -math.huge
 local lastFriendReply = {}    -- name -> time
 local asked = {}              -- name -> true: "FR" sent this session
 local listeners = {}          -- name -> true: answered this session (they run the addon)
+local lastShare = -math.huge  -- time of the last manual share
 local roster = { listed = {}, online = {}, byBnet = {}, read = false }
 local guildRoster = { names = {}, read = false }   -- current guildmates
 
@@ -386,15 +388,39 @@ end
 
 ------------------------------------------------------------------ public
 
--- Called when a game ends with a new record.
-function Social.OnNewRecord()
-  if not started then return end
+-- Our best to the guild and to the friends online who run the addon.
+-- Returns whether the guild gets it, and how many friends.
+local function ShareBest()
+  local guild = Social.OwnRecord() ~= nil and InGuild() and Social.Sharing("guild")
   SendBestToGuild()
+  local friends = 0
   if Social.Sharing("friends") then
     for name in pairs(listeners) do
-      if roster.online[name] then SendBestToFriend(name) end
+      if roster.online[name] then
+        SendBestToFriend(name)
+        friends = friends + 1
+      end
     end
   end
+  return guild, friends
+end
+
+-- Called when a game ends with a new record.
+function Social.OnNewRecord()
+  if started then ShareBest() end
+end
+
+-- The Share button: our best, now, at most once every SHARE_EVERY seconds.
+-- Returns a locale key saying what happened, and the number of friends.
+function Social.ShareNow()
+  if not started or not Social.OwnRecord() then return "SHARE_NO_RECORD", 0 end
+  if not Social.Sharing("guild") and not Social.Sharing("friends") then return "SHARE_ALL_OFF", 0 end
+  if Now() - lastShare < SHARE_EVERY then return "SHARE_WAIT", 0 end
+  lastShare = Now()
+  local guild, friends = ShareBest()
+  if InCombat() and (guild or friends > 0) then return "SHARE_AFTER_COMBAT", friends end
+  if guild then return "SHARE_DONE_GUILD", friends end
+  return friends > 0 and "SHARE_DONE_FRIENDS" or "SHARE_NOBODY", friends
 end
 
 -- Something to show changed: the window redraws its lists.

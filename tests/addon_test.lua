@@ -141,7 +141,9 @@ Methods.Texture = extend(Region, {
 })
 
 Methods.FontString = extend(Region, {
-  SetFont = function(s, path, size) assert(type(path) == "string" and size > 0, "SetFont args") end,
+  SetFont = function(s, path, size) assert(type(path) == "string" and size > 0, "SetFont args"); s._fontSize = size end,
+  -- a rough width: half the font size per character
+  GetStringWidth = function(s) return #(s._text or "") * (s._fontSize or 12) * 0.5 end,
   SetTextColor = function() end,
   SetShadowOffset = function() end,
   SetShadowColor = function() end,
@@ -451,10 +453,11 @@ do
   r:UpdateZone(engine, 1 / 60)
   check(r.skyNext:IsShown() and r.skyNext._tex:find("westfall_sky", 1, true) ~= nil, "next zone's sky fades in")
   check(r.zoneIndex == 2 and r.zone.id == "westfall", "zone 2 after 50 targets (" .. tostring(r.zone.id) .. ")")
-  check(r.banner._text == "Westfall", "zone name shown (" .. tostring(r.banner._text) .. ")")
+  check(r.zoneLabel._text == "Westfall" and r.zoneLabel:IsShown(), "the zone name stays at the top of the field")
+  check(math.abs(r.zoneLabel:GetStringWidth() - MJ.Config.FIELD_W / 2) < 0.5, "the zone name spans half the field")
   for _ = 1, 60 * 4 do r:UpdateZone(engine, 1 / 60) end
-  check(r.sky._tex:find("westfall_sky", 1, true) and not r.skyNext:IsShown() and not r.banner:IsShown(),
-    "sky cross-fade and banner finish")
+  check(r.sky._tex:find("westfall_sky", 1, true) and not r.skyNext:IsShown(),
+    "sky cross-fade finishes")
   check(r.snowAlpha == 0, "no snow in Westfall")
   -- every zone of both routes has its three textures on disk
   local missing = {}
@@ -720,6 +723,34 @@ do
   Game:ShowHighScores("friends")
   check(menu.hsRows[1][1]._text == "Kaelthrin-OtherRealm", "the friends tab lists them")
   check(MJ.Boards.RankLine():find("#2", 1, true) ~= nil, "the main menu shows our place")
+
+  -- the Share button: our best to the guild and to friends who run the addon, then a pause
+  Game:ShowMainMenu()
+  n = #sent
+  menu.shareButton._scripts.OnClick(menu.shareButton)
+  Advance(5)
+  local guildMsg, friendMsg = false, false
+  for i = n + 1, #sent do
+    if sent[i].text:find("^B\t") and sent[i].channel == "GUILD" then guildMsg = true end
+    if sent[i].text:find("^FB\t") and sent[i].target == "Kaelthrin-OtherRealm" then friendMsg = true end
+  end
+  -- the test mode switch: off by default, saved, used from the next new game
+  local tb = menu.testModeButton
+  check(not db.testMode and tb.label._text:find(": Off", 1, true), "test mode starts off")
+  tb._scripts.OnClick(tb)
+  check(db.testMode and tb.label._text:find(": On", 1, true), "the switch turns test mode on")
+  Game:StartGame()
+  check(Game.engine.testMode, "a new game uses test mode")
+  Game:ShowMainMenu()
+  tb._scripts.OnClick(tb)
+  Game:StartGame()
+  check(not db.testMode and not Game.engine.testMode, "and normal play once it is off")
+  Game:ShowMainMenu()
+  check(guildMsg and friendMsg and _G.__lastChat == MJ.L.SHARE_DONE_GUILD:format(1), "Share sends our best to the guild and friends")
+  n = #sent
+  menu.shareButton._scripts.OnClick(menu.shareButton)
+  Advance(5)
+  check(#sent == n and _G.__lastChat == MJ.L.SHARE_WAIT, "Share cannot be spammed")
 
   -- sharing off: nothing is kept or sent
   SlashCmdList.MURKYJOURNEY("share guild off")
