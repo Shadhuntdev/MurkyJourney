@@ -17,6 +17,8 @@ Minijuego arcade para World of Warcraft: Murky, un pequeño murloc, sube rebotan
 7. **Pruebas.** Ejecuta `python scripts/run-tests.py` tras cada cambio. No afirmes que algo se probó en WoW si no fue así: indícalo como pendiente en `COMPATIBILITY.md`.
 8. **CHANGELOG y versionado.** Igual que en TooltipExtraData: Keep a Changelog bajo `## [Unreleased]` y SemVer. Al publicar, actualiza `## Version` en `MurkyJourney.toc`.
 9. **Textos.** Toda cadena visible va en `Locales.lua` (inglés y español).
+10. **Skins.** Todo widget visible se dibuja con `UI/Widgets.lua` y se registra en `Skins.Register`: un cambio de skin solo cambia texturas y colores, nunca crea objetos. Los colores van en las paletas de `UI/Skins.lua` y el arte de los marcos en `scripts/ui-skins.py`.
+11. **Compartir.** `Social/Social.lua` solo envía la mejor partida, valida todo lo recibido con `Core/Leaderboard.lua`, no envía en combate y respeta `db.share`. No añadas datos personales al mensaje.
 
 ## Estructura
 

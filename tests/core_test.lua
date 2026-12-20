@@ -17,7 +17,7 @@ local function load(path)
 end
 
 for _, f in ipairs({ "Core/Config.lua", "Core/Physics.lua", "Core/Collision.lua", "Core/Camera.lua",
-  "Core/PlatformManager.lua", "Core/WhelpManager.lua", "Core/ScoreManager.lua", "Core/Engine.lua" }) do
+  "Core/PlatformManager.lua", "Core/WhelpManager.lua", "Core/ScoreManager.lua", "Core/Leaderboard.lua", "Core/Engine.lua" }) do
   load(f)
 end
 
@@ -561,6 +561,54 @@ do
   local sorted = true
   for i = 2, #list do if list[i].score > list[i - 1].score then sorted = false end end
   check(sorted, "the list stays sorted")
+end
+
+-- Leaderboard (guild and friends records) -----------------------------------------
+do
+  local LB = MJ.Leaderboard
+  local r = LB.Check("48210", "512", "elwynn", "HUNTER", "1766000000", "abc123def")
+  check(r and r.score == 48210 and r.height == 512 and r.class == "HUNTER" and r.id == "abc123def", "a record is read")
+  check(LB.Check("0", "1", "elwynn") == nil and LB.Check("-1", "1", "elwynn") == nil, "no score: no record")
+  check(LB.Check("1e16", "1", "elwynn") == nil and LB.Check("10", "1e8", "elwynn") == nil, "huge values refused")
+  check(LB.Check("nan", "1", "elwynn") == nil and LB.Check("10", "x", "elwynn") == nil, "non-numbers refused")
+  check(LB.Check("10", "1", "atlantis") == nil, "unknown zone refused")
+  local odd = LB.Check("10.7", "3.2", "elwynn", "bad class!", "12", "no")
+  check(odd and odd.score == 10 and odd.class == nil and odd.date == nil and odd.id == nil, "bad optional fields dropped")
+  local back = LB.Decode(LB.Split(LB.Encode(r)))
+  check(back and back.score == r.score and back.zone == r.zone and back.date == r.date and back.id == r.id,
+    "encode/decode round trip")
+  local big = LB.Decode(LB.Split(LB.Encode({ score = 1234567890123456, height = 1, zone = "elwynn" })))
+  check(big and big.score == 1234567890123456, "big scores keep every digit on the wire")
+  check(#LB.Split(string.rep("a\t", 40)) == 16, "split stops at 16 fields")
+  check(LB.ValidName("Ramaseca") and not LB.ValidName("Trusted Individual") and not LB.ValidName("a|cff")
+    and not LB.ValidName(""), "names checked")
+
+  local store = {}
+  check(LB.Remember(store, "Ramaseca", LB.Check(100, 10, "elwynn", nil, nil, "aaaaaa1"), "mine0001", 5),
+    "a record is kept")
+  check(not LB.Remember(store, "Ramaseca", LB.Check(50, 10, "elwynn"), "mine0001", 6) and store.Ramaseca.score == 100,
+    "a lower score is not kept")
+  LB.Remember(store, "Ramaseca", LB.Check(100, 10, "elwynn", "MAGE"), "mine0001", 7)
+  check(store.Ramaseca.class == "MAGE", "a tie fills in the class")
+  LB.Remember(store, "Ramalt", LB.Check(90, 10, "elwynn", nil, nil, "aaaaaa1"), "mine0001", 8)
+  check(store.Ramaseca and store.Ramaseca.score == 100 and not store.Ramalt, "alts merge, keeping the better game")
+  LB.Remember(store, "Mallory", LB.Check(1, 1, "elwynn", nil, nil, "aaaaaa1"), "mine0001", 8)
+  check(store.Ramaseca.score == 100 and not store.Mallory, "a copied install id takes no row")
+  local reset = {}
+  LB.Remember(reset, "Bob", LB.Check(500, 1, "elwynn", nil, 1700000000, "bobbob1"), "mine0001", 1)
+  LB.Remember(reset, "Bob", LB.Check(20, 1, "elwynn", nil, 1700000500, "bobbob1"), "mine0001", 2)
+  check(reset.Bob.score == 20, "a later game with the same install id replaces a reset record")
+  check(not LB.Remember(reset, "Bob", LB.Check(10, 1, "elwynn", nil, 1700000500), "mine0001", 3), "without an id it does not")
+  check(not LB.Remember(store, "MyAlt", LB.Check(999, 10, "elwynn", nil, nil, "mine0001"), "mine0001", 9)
+    and not store.MyAlt, "our own alts are not kept")
+  LB.Remember(store, "Glub", LB.Check(100, 10, "elwynn", nil, 1700000000), "mine0001", 10)
+  LB.Remember(store, "Zed", LB.Check(300, 10, "elwynn"), "mine0001", 11)
+  local rows = LB.Rows(store, "Me", { score = 200, height = 5, zone = "elwynn" })
+  check(#rows == 4 and rows[1].name == "Zed" and rows[2].own and rows[2].rank == 2, "rows ranked with our own")
+  check(rows[3].name == "Glub" and rows[4].name == "Ramaseca", "a tie goes to the earlier game")
+  check(LB.OwnRow(rows) == rows[2] and LB.Count(store, "Me") == 3, "own row and count")
+  local shownRows = LB.Rows(store, "Me", nil, function(n) return n ~= "Zed" end)
+  check(#shownRows == 2 and LB.Count(store, "Me", function(n) return n ~= "Zed" end) == 2, "a filter leaves rows out")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

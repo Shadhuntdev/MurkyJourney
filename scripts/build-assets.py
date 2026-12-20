@@ -12,6 +12,7 @@ No necesita dependencias externas (ni PIL): solo la biblioteca estandar.
 Uso:
     python scripts/build-assets.py            # genera Assets/*.tga
     python scripts/build-assets.py --preview  # ademas Images/assets_preview.png (no se empaqueta)
+    python scripts/build-assets.py --only skin_   # solo los archivos cuyo nombre empieza asi
 """
 import math
 import os
@@ -916,6 +917,12 @@ def main():
     zones = load_script("zones", "zones.py")
     for zone, (fsky, ffar, fground) in zones.ZONES.items():
         jobs += [(zone + "_sky", fsky), (zone + "_far", ffar), (zone + "_ground", fground)]
+    # marcos de la interfaz de cada skin (scripts/ui-skins.py): skin_<id>_<pieza>
+    jobs += load_script("ui_skins", "ui-skins.py").jobs()
+    # --only <prefijo>: genera solo los archivos que empiezan asi (p. ej. --only skin_)
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    if only:
+        jobs = [(n, f) for n, f in jobs if n.startswith(only)]
     results = {}
     for name, fn in jobs:
         rows = fn().pixels()
@@ -923,6 +930,8 @@ def main():
         results[name] = rows
         print("  %-14s %dx%d" % (name + ".tga", len(rows[0]), len(rows)))
 
+    if only:
+        return
     # logo: PNG 512 para CurseForge y TGA 256 para el icono del addon en el juego
     logo_rows = logo(512)
     os.makedirs(os.path.join(ROOT, "Images"), exist_ok=True)

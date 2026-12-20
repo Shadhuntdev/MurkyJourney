@@ -19,7 +19,13 @@ local API = MJ.API
 local Client = MJ.Client
 
 local defaults = {
-  dbVersion = 3,
+  dbVersion = 4,
+  skin = "alliance",       -- UI/Skins.lua
+  sideScope = "me",        -- the sidebar's tab: me, guild or friends
+  share = { guild = true, friends = true },   -- Social/Social.lua
+  guild = {},              -- guildmates' best games, by name (Core/Leaderboard.lua)
+  friends = {},            -- friends' best games, by name
+  -- guildName, installId are written by Social/Social.lua
   -- High Scores: the HIGH_SCORES_MAX best games, best first
   -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
   scores = {},
@@ -34,8 +40,10 @@ local defaults = {
   },
   window = {
     scale = 1,
+    folded = false,        -- the sidebar is folded away
     -- point, relPoint, x, y are written when the window is moved
   },
+  minimap = { hide = false, angle = 225 },   -- UI/MinimapButton.lua
 }
 
 local function CopyDefaults(dst, src)
@@ -72,8 +80,12 @@ function Game:InitDB()
   if (db.dbVersion or 0) < 3 and #db.scores == 0 and (db.best.score or 0) > 0 then
     MJ.ScoreManager.AddHighScore(db.scores, db.best, db.best.date)
   end
+  if not MJ.Skins.Valid(db.skin) then
+    db.skin = MJ.Skins.DEFAULT
+  end
   MurkyJourneyDB.dbVersion = defaults.dbVersion
   self.db = MurkyJourneyDB
+  MJ.Skins.Apply(db.skin)
 end
 
 -- Builds the window, renderer, HUD and menus (once).
@@ -87,6 +99,7 @@ function Game:Build()
   self.window = MJ.MainWindow.Create(self)
   self.renderer = MJ.GameRenderer.Create(self.window.field, self.window.clipped)
   self.hud = MJ.HUD.Create(self.window.hud)
+  self.sidebar = MJ.Sidebar.Create(self.window.side, self)
   self.menu = MJ.Menu.Create(self.window.field, self)
 
   self.engine:SetListener(function(event, ...)
@@ -134,6 +147,10 @@ function Game:OnEngineEvent(event, a, b)
     local rank = MJ.ScoreManager.AddHighScore(self.db.scores, a, now, self.renderer.zone and self.renderer.zone.id)
     self.lastRank = rank
     self.menu:ShowResults(a, isNew, best, rank)
+    if rank == 1 then
+      MJ.Social.OnNewRecord()      -- the new best goes to the guild and friends
+    end
+    self.sidebar:Refresh()
   end
 end
 
@@ -161,13 +178,64 @@ function Game:ShowMainMenu()
   self.menu:ShowStart(self.db.best, self.engine.state == "paused")
 end
 
--- High Scores; the last game's row is highlighted.
-function Game:ShowHighScores()
+-- The scoreboard (scope: "me", "guild" or "friends"; the last tab if nil);
+-- the last game's row is highlighted in the personal tab.
+function Game:ShowHighScores(scope)
   self:Build()
   if self.engine.state == "playing" then
     self.engine:Pause()
   end
-  self.menu:ShowHighScores(self.db.scores, self.lastRank)
+  self.menu:ShowHighScores(self.db, scope, self.lastRank)
+end
+
+function Game:ShowOptions()
+  self:Build()
+  if self.engine.state == "playing" then
+    self.engine:Pause()
+  end
+  self.menu:ShowOptions()
+end
+
+-- Switches the skin (UI/Skins.lua): only colors and textures change.
+function Game:SetSkin(id)
+  self.db.skin = MJ.Skins.Apply(id)
+  if self.built and self.menu.options:IsShown() then
+    self.menu:RefreshOptions()
+  end
+end
+
+function Game:SetMinimapButton(on)
+  self.db.minimap.hide = not on
+  MJ.MinimapButton.SetShown(on)
+  if self.built and self.menu.options:IsShown() then
+    self.menu:RefreshOptions()
+  end
+end
+
+function Game:SetSharing(scope, on)
+  MJ.Social.SetSharing(scope, on)
+  if self.built and self.menu.options:IsShown() then
+    self.menu:RefreshOptions()
+  end
+end
+
+function Game:ToggleSidebar()
+  local w = self.db.window
+  w.folded = not w.folded
+  if self.built then
+    MJ.MainWindow.SetFolded(self.window, w.folded)
+  end
+end
+
+-- Guild or friends records changed (Social/Social.lua): redraw what shows them.
+function Game:OnSocialChanged()
+  if not self.built then return end
+  self.sidebar:Refresh()
+  if self.menu.highScores:IsShown() then
+    self.menu:RefreshScores()
+  elseif self.menu.start:IsShown() then
+    self.menu.startRanks:SetText(MJ.Boards.RankLine())
+  end
 end
 
 function Game:Pause()
@@ -210,11 +278,22 @@ function Game:SavePosition()
   w.point, w.relPoint, w.x, w.y = point, relPoint, x, y
 end
 
+Game.SCALE_MIN, Game.SCALE_MAX = 0.5, 1.5
+
 function Game:SetScale(scale)
   self.db.window.scale = scale
   if self.built then
     MJ.MainWindow.ApplyLayout(self.window, self.db)
+    if self.menu.options:IsShown() then
+      self.menu:RefreshOptions()
+    end
   end
+end
+
+-- One 10% step up (dir 1) or down (-1), from the nearest step.
+function Game:StepScale(dir)
+  local s = math.floor((self.db.window.scale or 1) * 10 + 0.5) + dir
+  self:SetScale(math.max(Game.SCALE_MIN * 10, math.min(Game.SCALE_MAX * 10, s)) / 10)
 end
 
 function Game:CenterWindow()
@@ -236,6 +315,9 @@ function Game:ResetRecord()
     scores[i] = nil
   end
   self.lastRank = nil
+  if self.built then
+    self.sidebar:Refresh()
+  end
   if self.built and self.menu.start:IsShown() then
     self:ShowMainMenu()
   elseif self.built and self.menu.highScores:IsShown() then
@@ -264,7 +346,7 @@ SlashCmdList.MURKYJOURNEY = function(msg)
     Game:Hide()
   elseif cmd == "scale" then
     local s = tonumber(arg)
-    if s and s >= 0.5 and s <= 1.5 then
+    if s and s >= Game.SCALE_MIN and s <= Game.SCALE_MAX then
       Game:SetScale(s)
       Print(L.SCALE_SET:format(s))
     else
@@ -275,6 +357,28 @@ SlashCmdList.MURKYJOURNEY = function(msg)
     Game:ShowHighScores()
   elseif cmd == "center" then
     Game:CenterWindow()
+  elseif cmd == "options" then
+    Game:Show()
+    Game:ShowOptions()
+  elseif cmd == "skin" then
+    if MJ.Skins.Valid(arg) then
+      Game:SetSkin(arg)
+      Print(L.SKIN_SET:format(L[MJ.Skins.Get(arg).nameKey]))
+    else
+      Print(L.SKIN_BAD:format(table.concat(MJ.Skins.ORDER, ", ")))
+    end
+  elseif cmd == "share" then
+    local scope, state = arg:match("^(%S+)%s+(%S+)$")
+    if (scope == "guild" or scope == "friends") and (state == "on" or state == "off") then
+      Game:SetSharing(scope, state == "on")
+      Print(L.SHARE_SET:format(scope == "guild" and L.SHARE_GUILD or L.SHARE_FRIENDS, state == "on" and L.ON or L.OFF))
+    else
+      Print(L.HELP)
+    end
+  elseif cmd == "minimap" then
+    local on = Game.db.minimap.hide
+    Game:SetMinimapButton(on)
+    Print(L.MINIMAP_SET:format(on and L.ON or L.OFF))
   elseif cmd == "resetrecord" then
     Game:ResetRecord()
     Print(L.RECORD_RESET)
@@ -293,14 +397,22 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:SetScript("OnEvent", function(self, event, arg1)
+-- guild and friends messages and lists (Social/Social.lua); a client without an event skips it
+for _, e in ipairs(MJ.Social.EVENTS) do
+  pcall(events.RegisterEvent, events, e)
+end
+events:SetScript("OnEvent", function(self, event, arg1, ...)
   if event == "ADDON_LOADED" and arg1 == addonName then
     Game:InitDB()
+    MJ.Social.Init(Game.db, Game)
+    MJ.MinimapButton.Create(Game.db, Game)
     if not Client.IsSupported() then
       Print(L.UNSUPPORTED:format(Client.Describe()))
     end
     self:UnregisterEvent("ADDON_LOADED")
   elseif event == "PLAYER_REGEN_DISABLED" then
     Game:Pause()
+  elseif event ~= "ADDON_LOADED" then
+    MJ.Social.OnEvent(event, arg1, ...)
   end
 end)

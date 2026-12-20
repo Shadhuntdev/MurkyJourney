@@ -1,7 +1,8 @@
 --[[
   MurkyJourney - UI/HUD.lua
 
-  Score bar under the window header: Score, Height, Targets, Whelps and Best.
+  Score bar under the title band: Score, Height, Targets, Whelps and Best,
+  each in a slot drawn with the current skin.
   Values are only re-formatted when they change, to avoid creating strings
   every frame.
 ]]
@@ -17,8 +18,7 @@ MJ.HUD = HUD
 local FIELDS = { "score", "height", "targets", "whelps", "best" }
 
 local function FormatNumber(n)
-  n = math.floor(n)
-  local s = tostring(n)
+  local s = ("%.0f"):format(math.floor(n))   -- tostring turns big scores into 1e+15
   local formatted, k = s, 0
   repeat
     formatted, k = formatted:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
@@ -39,22 +39,30 @@ function HUD.Create(parent)
   if not width or width == 0 then
     width = MJ.Config.FIELD_W
   end
-  local cell = width / #FIELDS
+  local height = parent:GetHeight()
+  if not height or height == 0 then
+    height = 30
+  end
+  local gap = 6
+  local cell = (width - gap * (#FIELDS - 1)) / #FIELDS
   for i, key in ipairs(FIELDS) do
-    local label = Widgets.Font(parent, 10, "OVERLAY", 0.55, 0.68, 0.85)
-    label:SetPoint("TOPLEFT", (i - 1) * cell, -2)
-    label:SetWidth(cell)
-    label:SetJustifyH("CENTER")
+    -- each value in a slot of the skin's own
+    local slot = CreateFrame("Frame", nil, parent)
+    slot:SetPoint("TOPLEFT", (i - 1) * (cell + gap), 0)
+    slot:SetSize(cell, height)
+    Widgets.Panel(slot, "slot", { w = cell, h = height })
+    local label = Widgets.Text(slot, 10, "muted")
+    label:SetPoint("LEFT", 9, 0)
+    label:SetJustifyH("LEFT")
     label:SetText(labels[key])
-    local value = Widgets.Font(parent, 14, "OVERLAY", 1, 1, 1)
-    value:SetPoint("TOP", label, "BOTTOM", 0, -1)
-    value:SetWidth(cell)
-    value:SetJustifyH("CENTER")
+    local value = Widgets.Text(slot, 14, key == "best" and "gold" or "value")
+    value:SetPoint("RIGHT", -9, 0)
+    value:SetJustifyH("RIGHT")
     self.labels[key] = label
     self.values[key] = value
   end
-  self.values.best:SetTextColor(1, 0.82, 0.25)
-  self.values.whelps:SetTextColor(1, 0.6, 0.35)   -- whelp orange
+  Widgets.SetRole(self.values.whelps, nil)
+  self.values.whelps:SetTextColor(1, 0.6, 0.35)   -- whelp orange, on every skin
   return self
 end
 

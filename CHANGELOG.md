@@ -7,8 +7,35 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.2.0-beta] - 2026-12-20
+
 ### Added
+- **Guild and friends scores.** The scoreboard has three tabs:
+  - **Personal**: your 10 best games (rank, score, height, zone, targets, date).
+  - **Guild**: the best game of each guildmate who runs MurkyJourney, yours included, ranked.
+  - **Friends**: the same for your character friends and your Battle.net friends in the same game.
+  - Only your best game is shared (score, height, zone, class, date), as hidden addon messages (prefix `MurkyJ`): on the guild channel, by whisper to character friends, and through Battle.net game data to Battle.net friends. A player's alts are one row (an install id in `MurkyJourneyDB.installId`); every incoming field is checked (`Core/Leaderboard.lua`, pure Lua), names the client hides are dropped, nothing is sent in combat and sending is throttled (`Social/Social.lua`).
+  - Changing guild clears the old guild's scores. Each kind of sharing can be turned off in **Options** or with `/murkyjourney share guild|friends on|off`; then nothing is sent or kept.
+  - The main menu shows your place in each list ("Guild #4 of 9").
+- **Sidebar** beside the play field: your record on a plaque, a Me / Guild / Friends selector with the top 15 (your own row pinned to the bottom when you rank lower) and a button to the full scoreboard. The arrow in the title band folds it away (the window becomes as narrow as before) and the fold is saved.
+- **Skins**: Alliance Blue (the default, the former look), Horde Red, Arcane Violet, Black Dragon Scale and Classic (dark metal, rock and bronze, in the style of the classic WoW frames). Choose one in **Options** or with `/murkyjourney skin <alliance|horde|violet|dragon|classic>`; switching only re-colors and re-textures what exists. All frame art is original, drawn by the new `scripts/ui-skins.py` (`Assets/skin_*.tga`); `build-assets.py --only skin_` rebuilds only those.
+- **Options** screen (main menu button, `/murkyjourney options`): skin, window size (50% to 150% in 10% steps), minimap button and sharing.
+- **Minimap button** (the logo) on every client: click opens or closes the game, drag moves it around the minimap edge. Hide it in Options or with `/murkyjourney minimap` (`minimap.hide`, `minimap.angle` in the SavedVariables).
+
+### Changed
+- New window layout: a thick skinned frame with the title on a ribbon (a gold title on the Classic band), Main Menu / Restart / fold / close buttons in the title band, the HUD values in five slots, and dialogs as cards with ribbons, pill buttons and medal badges for the top three.
+- The window is 858 px wide with the sidebar open (628 px folded). SavedVariables go to `dbVersion` 4 (`skin`, `share`, `guild`, `friends`, `sideScope`, `window.folded`).
 - Ko-fi link for donations (`https://ko-fi.com/shadhunt`): `.github/FUNDING.yml` (Sponsor button on GitHub), README and the CurseForge texts. Nothing in the game asks for donations.
+- Players from another realm are kept and shown as `Name-Realm`, so namesakes on connected realms are two rows (and a namesake of yours is no longer ignored).
+- The release workflow runs the tests before packaging.
+
+### Fixed
+- A copied install id can no longer take over another player's row: alts with the same id keep only their better row, under its own name.
+- Guildmates who left the guild are no longer shown (read from the guild roster; a roster that lists only the members online hides nobody).
+- Scores above 10^12 are no longer dropped by other players, and big scores are written in full (no `1e+15`) in the HUD, the lists and the messages.
+- After `/murkyjourney resetrecord`, your next best replaces the old one in your guildmates' and friends' lists.
+- Messages from players who are not friends no longer re-read the friends lists each time (one re-read, two seconds later).
+- On a client without `C_Timer`, messages held during combat wait for the next one sent instead of retrying without end.
 
 ## [0.1.0-beta] - 2026-12-19
 

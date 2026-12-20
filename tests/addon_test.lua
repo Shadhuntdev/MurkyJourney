@@ -40,6 +40,29 @@ local function fileExists(path)
   return false
 end
 
+-- Social mock state: game clock, pending C_Timer callbacks, addon messages sent
+clock, timers, sent, prefixes = 0, {}, {}, {}
+guild = { name = nil, members = {} }   -- members: the roster, as GetGuildRosterInfo names them
+friendList = {}
+inCombat = false
+
+-- Advances the clock and runs the timers that are due.
+local function Advance(seconds)
+  clock = clock + seconds
+  local again = true
+  while again do
+    again = false
+    for i, tm in ipairs(timers) do
+      if tm.at <= clock then
+        table.remove(timers, i)
+        tm.fn()
+        again = true
+        break
+      end
+    end
+  end
+end
+
 local Methods = {}
 -- Methods the addon feature-tests before calling (absent in a modern client).
 local OPTIONAL = { SetGradientAlpha = true }
@@ -88,6 +111,7 @@ local Region = {
     if was and s._scripts.OnHide then s._scripts.OnHide(s) end
   end,
   IsShown = function(s) return s._shown end,
+  SetShown = function(s, v) if v then s:Show() else s:Hide() end end,
   SetAlpha = function(s, a) s._alpha = a end,
 }
 
@@ -144,6 +168,8 @@ Methods.Frame = extend(Region, {
   GetFrameLevel = function(s) return s._level end,
   SetScale = function(s, v) s._scale = v end,
   GetLeft = function() return FIELD_LEFT end,
+  GetCenter = function() return 700, 500 end,
+  RegisterForClicks = function() end,
   GetEffectiveScale = function() return UI_SCALE end,
   IsMouseOver = function() return false end,
   IsVisible = function(s)
@@ -175,6 +201,8 @@ local UIParent = NewObject("Frame")
 
 local function SetupGlobals(toc)
   _G.UIParent = UIParent
+  _G.Minimap = NewObject("Frame", UIParent, "Minimap")
+  _G.Minimap:SetSize(140, 140)
   _G.CreateFrame = function(kind, name, parent)
     assert(Methods[kind], "mock CreateFrame: unsupported type " .. tostring(kind))
     created.frames = created.frames + 1
@@ -198,6 +226,30 @@ local function SetupGlobals(toc)
   _G.date = os.date
   _G.WOW_PROJECT_ID = 1
   _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) _G.__lastChat = m end }
+  -- guild and friends (Social/Social.lua)
+  _G.GetTime = function() return clock end
+  _G.C_Timer = { After = function(s, fn) timers[#timers + 1] = { at = clock + s, fn = fn } end }
+  _G.C_ChatInfo = {
+    RegisterAddonMessagePrefix = function(p) prefixes[p] = true end,
+    SendAddonMessage = function(p, text, channel, target)
+      sent[#sent + 1] = { prefix = p, text = text, channel = channel, target = target }
+    end,
+  }
+  _G.IsInGuild = function() return guild.name ~= nil end
+  _G.GetGuildInfo = function() return guild.name end
+  _G.UnitName = function() return "Murkfan" end
+  _G.UnitClass = function() return "Hunter", "HUNTER" end
+  -- our realm is "Realm": "none" cuts only it off, "short" cuts any realm
+  _G.Ambiguate = function(name, context)
+    return (name:gsub(context == "short" and "%-.*$" or "%-Realm$", ""))
+  end
+  _G.GetNumGuildMembers = function() return guild.total or #guild.members end
+  _G.GetGuildRosterInfo = function(i) return guild.members[i] end
+  _G.InCombatLockdown = function() return inCombat end
+  _G.C_FriendList = {
+    GetNumFriends = function() return #friendList end,
+    GetFriendInfoByIndex = function(i) return friendList[i] end,
+  }
 end
 
 local function FireEvent(event, ...)
@@ -268,9 +320,20 @@ _G.MurkyJourneyDB = nil
 local MJ = LoadAddon(120107)
 check(MJ.Client.flavor == "retail" and MJ.Client.IsSupported(), "retail detected")
 check(type(MurkyJourneyDB) == "table" and MurkyJourneyDB.best.score == 0, "SavedVariables initialised")
-check(created.frames <= 2, "nothing heavy built before the game is opened (" .. created.frames .. " frames)")
+check(created.frames <= 3, "nothing heavy built before the game is opened (" .. created.frames .. " frames)")
 check(SlashCmdList.MURKYJOURNEY ~= nil and SLASH_MURKYJOURNEY1 == "/murkyjourney", "slash command registered")
 check(type(MurkyJourney_OnAddonCompartmentClick) == "function", "addon compartment function")
+do
+  local mm = _G.MurkyJourneyMinimapButton
+  check(mm and mm._parent == Minimap and mm:IsShown() and mm._points.CENTER, "minimap button on the minimap")
+  local dx, dy = mm._points.CENTER[3], mm._points.CENTER[4]
+  check(math.abs(math.sqrt(dx * dx + dy * dy) - 75) < 0.01, "minimap button sits on the edge")
+  mm._scripts.OnDragStart(mm)
+  cursorScreenX, cursorScreenY = (700 + 100) * UI_SCALE, 500 * UI_SCALE
+  mm._scripts.OnUpdate(mm)
+  mm._scripts.OnDragStop(mm)
+  check(math.abs(MurkyJourneyDB.minimap.angle) < 0.01 and not mm._scripts.OnUpdate, "dragging moves it around the edge")
+end
 do
   -- the addon list icon (TOC IconTexture) exists on disk
   local icon
@@ -297,6 +360,7 @@ check(Game.menu.start:IsShown() and Game.engine.state == "menu", "a dimmed Conti
 Game.menu.highScoresButton._scripts.OnClick(Game.menu.highScoresButton)
 check(Game.menu.highScores:IsShown() and not Game.menu.start:IsShown(), "High Scores button opens the list")
 check(Game.menu.hsEmpty:IsShown() and not Game.menu.hsRows[1][2]:IsShown(), "empty High Scores message")
+check(Game.menu.tabs.me:IsSelected() and not Game.menu.tabs.guild:IsSelected(), "the personal tab opens first")
 Game:ShowMainMenu()
 check(Game.menu.start:IsShown(), "back to the main menu")
 check(Game.window.clipped, "play field clips its children")
@@ -493,11 +557,189 @@ do
   check(Game.menu.resultBest._text:find("#1", 1, true) ~= nil, "results show the High Scores rank")
   Game:ShowHighScores()
   check(Game.menu.highScores:IsShown() and not Game.menu.hsEmpty:IsShown(), "High Scores list shown")
-  check(Game.menu.hsRows[1][1]._text == "1." and Game.menu.hsRows[1][4]._text == "Elwynn Forest"
-    and not Game.menu.hsRows[2][1]:IsShown(), "High Scores rows (" .. tostring(Game.menu.hsRows[1][4]._text) .. ")")
+  local row1 = Game.menu.hsRows[1]
+  check(row1.badge.num._text == 1 and row1[1]._text == MJ.HUD.FormatNumber(list[1].score)
+    and row1[3]._text == "Elwynn Forest" and not Game.menu.hsRows[2][1]:IsShown(),
+    "High Scores rows (" .. tostring(row1[3]._text) .. ")")
+  check(Game.sidebar.rows[1].score._text == MJ.HUD.FormatNumber(list[1].score)
+    and Game.sidebar.recordValue._text == MJ.HUD.FormatNumber(list[1].score), "the sidebar shows the record")
   Game:ShowMainMenu()
   check(Game.menu.start:IsShown() and Game.menu.continueButton._alpha == 0.4, "after game over there is nothing to continue")
 end
+
+-- Skins, sidebar and the scoreboard's tabs --------------------------------------
+do
+  local menu, side, window = Game.menu, Game.sidebar, Game.window
+  check(window.side:IsShown() and win._w == MJ.MainWindow.WINDOW_W, "the sidebar is open by default")
+  window.foldButton._scripts.OnClick(window.foldButton)
+  check(not window.side:IsShown() and win._w == MJ.MainWindow.WINDOW_W_FOLDED and MurkyJourneyDB.window.folded,
+    "the arrow folds the sidebar away")
+  window.foldButton._scripts.OnClick(window.foldButton)
+  check(window.side:IsShown() and not MurkyJourneyDB.window.folded, "and back")
+
+  -- every skin: textures on disk, nothing created when switching
+  local count = { frames = created.frames, textures = created.textures, fontstrings = created.fontstrings }
+  local corner = window.chrome.nine.TL
+  for _, id in ipairs(MJ.Skins.ORDER) do
+    SlashCmdList.MURKYJOURNEY("skin " .. id)
+    check(MurkyJourneyDB.skin == id and corner._tex:find("skin_" .. id .. "_win_corner", 1, true) ~= nil,
+      "skin " .. id .. " applied")
+    Game:ShowHighScores("guild")
+    Game:ShowOptions()
+  end
+  check(next(missingAssets) == nil, "every skin's textures exist on disk")
+  for file in pairs(missingAssets) do print("  missing asset: " .. file) end
+  check(created.frames == count.frames and created.textures == count.textures
+    and created.fontstrings == count.fontstrings, "switching skins creates nothing")
+  SlashCmdList.MURKYJOURNEY("skin atlantis")
+  check(MurkyJourneyDB.skin == "classic", "an unknown skin is refused")
+  Game.menu.skinButtons.alliance._scripts.OnClick(Game.menu.skinButtons.alliance)
+  check(MurkyJourneyDB.skin == "alliance", "the Options skin buttons switch the skin")
+
+  -- tabs with no guild and no friends
+  Game:ShowHighScores("guild")
+  check(menu.tabs.guild:IsSelected() and menu.hsEmpty:IsShown()
+    and menu.hsEmpty._text == MJ.L.NO_GUILD, "guild tab outside a guild (" .. tostring(menu.hsEmpty._text) .. ")")
+  menu.tabs.friends._scripts.OnClick(menu.tabs.friends)
+  check(menu.tabs.friends:IsSelected() and menu.hsRows[1][1]._text == "Murkfan " .. MJ.L.YOU_TAG
+    and menu.hsEmpty._text == MJ.L.NO_FRIEND_SCORES, "friends tab: only you so far")
+  side.tabs.guild._scripts.OnClick(side.tabs.guild)
+  check(MurkyJourneyDB.sideScope == "guild" and side.empty._text == MJ.L.NO_GUILD, "sidebar guild tab")
+  Game:ShowMainMenu()
+end
+
+-- Guild and friends -------------------------------------------------------------
+do
+  local Social, LB = MJ.Social, MJ.Leaderboard
+  local db = MurkyJourneyDB
+  local own = db.scores[1]
+  local function Msg(text, channel, sender, prefix)
+    FireEvent("CHAT_MSG_ADDON", prefix or "MurkyJ", text, channel, sender)
+  end
+  local function Sent(match, channel)
+    for _, m in ipairs(sent) do
+      if m.text:find(match) and (not channel or m.channel == channel) then return m end
+    end
+  end
+  check(prefixes.MurkyJ, "addon message prefix registered")
+
+  -- joining a guild: after the login delay, a request and our best go out
+  guild.name = "Los Pantanosos"
+  Advance(20)
+  check(Sent("^R$", "GUILD") and Sent("^B\t" .. own.score .. "\t", "GUILD"), "login: request and best sent to the guild")
+  local mine = Sent("^B\t", "GUILD")
+  local f = LB.Split(mine.text)
+  check(f[4] == own.zone and f[5] == "HUNTER" and LB.ValidId(f[7]), "our record carries zone, class and install id")
+
+  -- records from guildmates
+  Msg("B\t71330\t688\tungoro\tHUNTER\t1766000000\tabcdef123", "GUILD", "Ramaseca-Realm")
+  Msg("B\t200\t20\telwynn\tMAGE\t1766000000\t", "GUILD", "Glubglub")
+  check(db.guild.Ramaseca and db.guild.Ramaseca.score == 71330 and db.guild.Glubglub, "guild records kept")
+  check(db.guildName == "Los Pantanosos", "the guild is noted")
+  Msg("B\tnan\t1\telwynn\t\t\t", "GUILD", "Bad1")
+  Msg("B\t500\t1\tatlantis\t\t\t", "GUILD", "Bad2")
+  Msg("B\t-5\t1\telwynn\t\t\t", "GUILD", "Bad3")
+  Msg("B\t500\t1\telwynn\t\t\t", "GUILD", "Bad4", "OtherAddon")
+  Msg("B\t500\t1\telwynn\t\t\t", "GUILD", "Trusted Individual")
+  check(not (db.guild.Bad1 or db.guild.Bad2 or db.guild.Bad3 or db.guild.Bad4 or db.guild["Trusted Individual"]),
+    "bad records, other prefixes and stand-in names are dropped")
+  Msg("B\t100\t1\telwynn\t\t\t", "GUILD", "Ramaseca")
+  check(db.guild.Ramaseca.score == 71330, "a lower score does not replace a best")
+  -- an alt of Ramaseca's (same install id) is one row, under the latest name
+  Msg("B\t80000\t700\tungoro\tMAGE\t1766000100\tabcdef123", "GUILD", "Ramalt")
+  check(db.guild.Ramalt and db.guild.Ramalt.score == 80000 and not db.guild.Ramaseca, "alts merge into one row")
+  -- one of our own characters (our install id) is never listed
+  Msg("B\t90000\t700\tungoro\tMAGE\t1766000100\t" .. Social.InstallId(), "GUILD", "MyAlt")
+  check(not db.guild.MyAlt, "our own alts are not listed")
+  -- a copied install id takes nobody's row
+  Msg("B\t1\t1\telwynn\t\t1766000200\tabcdef123", "GUILD", "Mallory")
+  check(db.guild.Ramalt and db.guild.Ramalt.score == 80000 and not db.guild.Mallory, "a copied install id takes no row")
+  -- a namesake on another realm is another player, and so is our own name there
+  Msg("B\t300\t20\telwynn\t\t\t", "GUILD", "Glubglub-OtherRealm")
+  Msg("B\t400\t20\telwynn\t\t\t", "GUILD", "Murkfan-OtherRealm")
+  check(db.guild.Glubglub.score == 200 and db.guild["Glubglub-OtherRealm"].score == 300
+    and db.guild["Murkfan-OtherRealm"], "namesakes on other realms are kept apart")
+  db.guild["Glubglub-OtherRealm"], db.guild["Murkfan-OtherRealm"] = nil, nil
+
+  local rows = Social.Rows("guild")
+  check(#rows == 3 and rows[1].name == "Ramalt" and LB.OwnRow(rows), "guild ranking: others and us")
+  Game:ShowHighScores("guild")
+  local menu = Game.menu
+  check(menu.hsRows[1][1]._text == "Ramalt" and menu.hsRows[1][2]._text == "80,000" and not menu.hsEmpty:IsShown(),
+    "the guild tab lists the records")
+  check(menu.sheetHead._text == "<Los Pantanosos>", "the guild's name heads the list")
+  check(MJ.HUD.FormatNumber(1234567890123456) == "1,234,567,890,123,456", "big scores are written in full")
+  check(Game.sidebar.rows[1].name._text == "Ramalt", "the sidebar's guild tab too")
+
+  -- who left the guild is no longer shown; a roster with gaps (only those online) hides nobody
+  guild.members, guild.total = { "Ramalt-Realm", "Murkfan-Realm" }, 3
+  FireEvent("GUILD_ROSTER_UPDATE")
+  check(#Social.Rows("guild") == 3, "an incomplete roster hides nobody")
+  guild.total = nil
+  FireEvent("GUILD_ROSTER_UPDATE")
+  check(#Social.Rows("guild") == 2 and Social.Count("guild") == 1 and db.guild.Glubglub, "former guildmates are hidden")
+
+  -- a request is answered once a minute at most
+  local before = #sent
+  Msg("R", "GUILD", "Lumentia")
+  Advance(5)
+  check(#sent == before + 1 and sent[#sent].text:find("^B\t"), "a request is answered with our best")
+  Msg("R", "GUILD", "Lumentia")
+  Advance(5)
+  check(#sent == before + 1, "but not twice in a minute")
+
+  -- nothing goes out in combat
+  inCombat = true
+  clock = clock + 120
+  Msg("R", "GUILD", "Lumentia")
+  Advance(5)
+  check(#sent == before + 1, "nothing sent in combat")
+  inCombat = false
+  Advance(6)
+  check(#sent == before + 2, "sent once combat ends")
+
+  -- a new guild: the old guild's records go
+  guild.name = "Otra Hermandad"
+  FireEvent("PLAYER_GUILD_UPDATE")
+  check(next(db.guild) == nil and db.guildName == "Otra Hermandad", "changing guild clears its records")
+
+  -- friends: asked when seen online; their answers kept; strangers ignored
+  friendList[1] = { name = "Kaelthrin-OtherRealm", connected = true }
+  friendList[2] = { name = "Pecezuelo", connected = false }
+  FireEvent("FRIENDLIST_UPDATE")
+  Advance(3)
+  check(Sent("^FR$", "WHISPER") and Sent("^FR$", "WHISPER").target == "Kaelthrin-OtherRealm", "an online friend is asked")
+  FireEvent("CHAT_MSG_ADDON", "MurkyJ", "FB\t82015\t790\tburningsteppes\tDEATHKNIGHT\t1766000000\tzzzzzz999", "WHISPER", "Kaelthrin-OtherRealm")
+  FireEvent("CHAT_MSG_ADDON", "MurkyJ", "FB\t99999\t790\tburningsteppes\t\t\t", "WHISPER", "Stranger")
+  check(db.friends["Kaelthrin-OtherRealm"] and db.friends["Kaelthrin-OtherRealm"].score == 82015 and not db.friends.Stranger,
+    "friends' records kept, strangers' ignored")
+  local n = #sent
+  FireEvent("CHAT_MSG_ADDON", "MurkyJ", "FR", "WHISPER", "Kaelthrin-OtherRealm")
+  Advance(3)
+  check(#sent > n and Sent("^FB\t", "WHISPER"), "a friend's request is answered")
+  Game:ShowHighScores("friends")
+  check(menu.hsRows[1][1]._text == "Kaelthrin-OtherRealm", "the friends tab lists them")
+  check(MJ.Boards.RankLine():find("#2", 1, true) ~= nil, "the main menu shows our place")
+
+  -- sharing off: nothing is kept or sent
+  SlashCmdList.MURKYJOURNEY("share guild off")
+  check(db.share.guild == false, "/murkyjourney share guild off")
+  guild.name = "Otra Hermandad"
+  n = #sent
+  Msg("B\t5000\t100\telwynn\t\t\t", "GUILD", "Nimbria")
+  Msg("R", "GUILD", "Nimbria")
+  clock = clock + 120
+  Advance(5)
+  check(not db.guild.Nimbria and #sent == n, "with guild sharing off nothing is kept or sent")
+  Game:ShowHighScores("guild")
+  check(menu.hsEmpty._text == MJ.L.SHARE_OFF_GUILD, "the guild tab says sharing is off")
+  Game:ShowOptions()
+  menu.shareButtons.guild._scripts.OnClick(menu.shareButtons.guild)
+  check(db.share.guild == true and menu.shareButtons.guild.label._text:find(MJ.L.ON, 1, true), "Options turn it back on")
+  Advance(20)
+  Game:ShowMainMenu()
+end
+
 local record = MurkyJourneyDB.best.score
 for _ = 1, 30 do Frame(win, 1 / 60) end   -- frames on the results screen are fine
 
@@ -512,6 +754,30 @@ SlashCmdList.MURKYJOURNEY("scale 1.2")
 check(MurkyJourneyDB.window.scale == 1.2 and win._scale == 1.2, "scale command")
 SlashCmdList.MURKYJOURNEY("scale 9")
 check(MurkyJourneyDB.window.scale == 1.2, "bad scale rejected")
+Game:ShowOptions()
+local menu = Game.menu
+menu.scaleUp._scripts.OnClick(menu.scaleUp)
+check(MurkyJourneyDB.window.scale == 1.3 and win._scale == 1.3 and menu.scaleValue._text == "130%", "Options + grows the window 10%")
+SlashCmdList.MURKYJOURNEY("scale 1.47")
+menu.scaleUp._scripts.OnClick(menu.scaleUp)
+check(MurkyJourneyDB.window.scale == 1.5, "a step snaps to the nearest 10%")
+menu.scaleUp._scripts.OnClick(menu.scaleUp)
+check(MurkyJourneyDB.window.scale == 1.5 and menu.scaleUp.label._text == "+", "+ stops at 150%")
+for _ = 1, 12 do menu.scaleDown._scripts.OnClick(menu.scaleDown) end
+check(MurkyJourneyDB.window.scale == 0.5 and menu.scaleValue._text == "50%", "- stops at 50%")
+SlashCmdList.MURKYJOURNEY("scale 1")
+do
+  local mm = _G.MurkyJourneyMinimapButton
+  menu.minimapToggle._scripts.OnClick(menu.minimapToggle)
+  check(MurkyJourneyDB.minimap.hide and not mm:IsShown() and menu.minimapToggle.label._text:find(MJ.L.OFF, 1, true), "Options hide the minimap button")
+  SlashCmdList.MURKYJOURNEY("minimap")
+  check(not MurkyJourneyDB.minimap.hide and mm:IsShown(), "/murkyjourney minimap shows it again")
+  local was = win:IsShown()
+  mm._scripts.OnClick(mm)
+  check(win:IsShown() ~= was, "the minimap button opens or closes the game")
+  mm._scripts.OnClick(mm)
+end
+Game:ShowMainMenu()
 SlashCmdList.MURKYJOURNEY("help")
 check(type(_G.__lastChat) == "string" and _G.__lastChat:find("/murkyjourney"), "help printed")
 
@@ -545,7 +811,9 @@ _G.MurkyJourneyDB = { dbVersion = 1, best = { score = 500, height = 40, targets 
 created = { frames = 0, textures = 0, fontstrings = 0 }
 MJ = LoadAddon(120107)
 check(MurkyJourneyDB.best.whelps == 3 and MurkyJourneyDB.best.birds == nil and MurkyJourneyDB.best.score == 500
-  and MurkyJourneyDB.dbVersion == 3, "old record migrated (birds -> whelps)")
+  and MurkyJourneyDB.dbVersion == 4, "old record migrated (birds -> whelps)")
+check(MurkyJourneyDB.skin == "alliance" and MurkyJourneyDB.share.guild == true and type(MurkyJourneyDB.guild) == "table",
+  "new settings get their defaults")
 check(#MurkyJourneyDB.scores == 1 and MurkyJourneyDB.scores[1].score == 500 and MurkyJourneyDB.scores[1].whelps == 3,
   "an old record becomes the first High Score")
 

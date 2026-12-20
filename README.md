@@ -10,7 +10,9 @@ A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby 
 
 ## How to play
 
-- Open the game with `/murkyjourney`. The **main menu** has **New Game**, **Continue Game** (resumes a paused run, dimmed when there is none) and **High Scores** (your 10 best games, with the zone you reached).
+- Open the game with `/murkyjourney`. The **main menu** has **New Game**, **Continue Game** (resumes a paused run, dimmed when there is none), **High Scores** and **Options**.
+- **High Scores** has three tabs: **Personal** (your 10 best games, with the zone you reached), **Guild** and **Friends** (the best game of each guildmate or friend who also runs MurkyJourney, yours included). The sidebar beside the field shows the same lists; fold it away with the arrow in the title bar.
+- **Options**: five skins (Alliance Blue, Horde Red, Arcane Violet, Black Dragon Scale, Classic), the window size (50% to 150% in 10% steps), the minimap button and whether to share your best game with your guild and your friends.
 - Move the **mouse** left and right: Murky follows the cursor smoothly and runs toward it (it turns around to face where it moves). You don't need to press any button.
 - Touching a **target** (for now, a white circle) bounces Murky up. The n-th target is worth n × 10 points (10, 20, 30, …). Each bounce is just high enough to land on the second target above (so you can skip one) but never reaches the third, however close together they are, and long enough to cross the whole field when a target is on the other side.
 - Catching a **whelp** (a baby dragon flying across the screen) doubles your score (×2) and bounces you up, like a target.
@@ -41,9 +43,13 @@ To install from this repository without building, copy the whole folder. Only `M
 | `/murkyjourney scale 0.8` | Window scale (0.5 – 1.5), useful at low resolutions |
 | `/murkyjourney scores` | Show the High Scores |
 | `/murkyjourney center` | Move the window back to the center |
+| `/murkyjourney options` | Skin, window size and sharing options |
+| `/murkyjourney minimap` | Show or hide the minimap button |
+| `/murkyjourney skin classic` | Skin: `alliance`, `horde`, `violet`, `dragon` or `classic` |
+| `/murkyjourney share guild off` | Stop (or `on`: start) sharing your best game with the guild (`guild`) or friends (`friends`) |
 | `/murkyjourney resetrecord` | Delete your record and the High Scores |
 
-In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, and it keeps its position and scale between sessions.
+The logo button on the edge of the minimap opens and closes the game; drag it to move it around the minimap. In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, and it keeps its position and scale between sessions.
 
 ## Saved data
 
@@ -52,7 +58,13 @@ In Retail the game is also in the AddOns menu on the minimap (addon compartment)
 - the highest height ever reached,
 - the number of games played,
 - the High Scores: the 10 best games (score, height, targets, whelps, zone reached, date),
-- the window position and scale.
+- the window position, scale and whether the sidebar is folded,
+- the skin and the sharing options,
+- the best game of each guildmate and friend who shares it (their name, score, height, zone, class and date), and a random install id that joins your alts into one row for others.
+
+### What is shared
+
+Only your best game: score, height, zone, class and date, plus the install id. It goes as hidden addon messages to your guild and to friends who also run MurkyJourney, while you are online. Turn either off in Options; nothing is then sent or kept for it.
 
 ## Project layout
 
@@ -72,14 +84,21 @@ MurkyJourney/
 │   ├── PlatformManager.lua   target generation (always reachable), sway, recycling
 │   ├── WhelpManager.lua      whelps (x2)
 │   ├── ScoreManager.lua      score, stats, record
+│   ├── Leaderboard.lua       guild and friends records: checks, merges alts, ranking
 │   └── Engine.lua            state machine and fixed-step simulation
+├── Social/
+│   └── Social.lua            sharing best games with the guild and friends (addon messages)
 ├── UI/
-│   ├── Widgets.lua           the addon's own fonts, borders and buttons
-│   ├── MainWindow.lua        window, header, HUD strip, clipped play field
+│   ├── Skins.lua             the five skins (colors, textures) and the restyle registry
+│   ├── Widgets.lua           the addon's own frames, panels, buttons, tabs, ribbon and badges
+│   ├── MainWindow.lua        window, title band, HUD strip, clipped play field, sidebar slot
 │   ├── HUD.lua               score bar
+│   ├── Boards.lua            what each scoreboard tab lists (me, guild, friends)
+│   ├── Sidebar.lua           the foldable sidebar: record, Me/Guild/Friends rows
 │   ├── Zones.lua             zone scenery and names (the routes are in Core/Config.lua)
 │   ├── GameRenderer.lua      texture pools, parallax, snow, zone cross-fade, animations
-│   └── Menu.lua              main menu, High Scores, pause and results screens
+│   ├── Menu.lua              main menu, scoreboard tabs, options, pause and results screens
+│   └── MinimapButton.lua     the logo button on the minimap edge
 ├── Assets/                   original sprites (32-bit TGA), see Assets/README.md
 ├── Images/                   logo, README pictures and design sheets (not packaged)
 ├── scripts/
@@ -87,6 +106,7 @@ MurkyJourney/
 │   ├── murky-profile.py      Murky in profile: the in-game sprites
 │   ├── murky-concepts.py     Murky design sheets and the logo bust
 │   ├── zones.py              the scenery of each zone (and previews in Images/zones/)
+│   ├── ui-skins.py           the frame art of each skin (window, panels, buttons, ribbon)
 │   ├── deploy.ps1            copies the addon into the Retail and Forever AddOns folders
 │   └── run-tests.py          runs tests/*.lua with an embedded Lua 5.1 (lupa)
 ├── tests/
@@ -108,6 +128,8 @@ MurkyJourney/
 - **No objects created while playing.** Targets and whelps are reused tables, and the renderer uses fixed texture pools that it only moves and shows or hides. The addon builds its window the first time the game is opened.
 - **Mouse and UI scale.** The cursor position is `GetCursorPosition() / field:GetEffectiveScale() - field:GetLeft()`, so it stays correct with any UI scale and any window scale.
 - **Varied but always reachable.** Targets follow random patterns (scattered, zigzag, stairs, full-width jump, optional forks) that change every few targets. Each bounce aims two targets up (`Engine:BounceSpeed`). A target is never higher than the strongest bounce can reach twice in a row (`PlatformManager.MaxGap`), never farther sideways than Murky can travel during the lowest bounce toward it (`PlatformManager.HorizontalReach`), and never straight above the previous one.
+- **Skins only re-paint.** Every skinned widget registers a restyle function with `UI/Skins.lua`; switching skins re-sets textures and colors on what exists, so nothing is created.
+- **Sharing is checked, small and quiet.** Messages carry one record (six tab-separated fields). `Core/Leaderboard.lua` checks every field before anything is kept, and `Social/Social.lua` throttles sending and holds it during combat.
 - **Camera on the last target.** The camera rests on the last target hit, so the targets ahead are visible and the one you fall back onto never leaves the screen.
 
 ## Development

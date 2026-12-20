@@ -1,44 +1,56 @@
 --[[
   MurkyJourney - UI/MainWindow.lua
 
-  The game window (745 x 700):
+  The game window, drawn with the current skin (UI/Skins.lua):
 
-    +------------------------------------------------+
-    | [icon] MurkyJourney              [Restart] [X]   |  header (drag to move)
-    | Score   Height   Targets   Whelps  Best          |  HUD
-    | +--------------------------------------------+ |
-    | |                                            | |
-    | |              play field 725 x 628          | |  clipped area
-    | |                                            | |
-    | +--------------------------------------------+ |
-    +------------------------------------------------+
+    +---------------------- (title ribbon) -----------------------+
+    | [Main menu]                          [Restart] [>>] [X]      |  title band (drag to move)
+    | [Score][Height][Targets][Whelps][Best]  +------------------+ |  HUD slots
+    | +------------------------------------+  | your record      | |
+    | |                                    |  | Me|Guild|Friends | |
+    | |        play field 580 x 628        |  | ranking rows     | |  sidebar (folds away)
+    | |                                    |  |                  | |
+    | +------------------------------------+  +------------------+ |
+    +--------------------------------------------------------------+
 
-  The window is a normal (non-protected) frame: it can be shown, hidden and
-  moved in combat, and it never touches Blizzard's UI. Its position and scale
-  are stored in MurkyJourneyDB, not in the interface layout.
+  Folding the sidebar narrows the window to the field. The window is a normal
+  (non-protected) frame: it can be shown, hidden and moved in combat, and it
+  never touches Blizzard's UI. Its position, scale and fold are stored in
+  MurkyJourneyDB, not in the interface layout.
 ]]
 local _, MJ = ...
 local C = MJ.Config
 local API = MJ.API
 local Widgets = MJ.Widgets
+local Skins = MJ.Skins
 local L = MJ.L
 
 local MainWindow = {}
 MJ.MainWindow = MainWindow
 
-local HEADER_H = 34
-local HUD_H = 28
-local PAD = 10
-local WINDOW_W = C.FIELD_W + PAD * 2
-local WINDOW_H = HEADER_H + HUD_H + C.FIELD_H + PAD
+local BORDER = Widgets.WIN_BORDER     -- 16
+local PAD = 8                         -- from the border to the content
+local BAND_H = 30                     -- title band
+local HUD_H = 30
+local HUD_GAP = 6
+local SIDE_GAP = 10
+MainWindow.SIDEBAR_W = 220
+
+local LEFT = BORDER + PAD                               -- field x
+local TOP = BORDER + BAND_H + 4                         -- HUD y
+local FIELD_TOP = TOP + HUD_H + HUD_GAP
+MainWindow.WINDOW_W_FOLDED = LEFT + C.FIELD_W + PAD + BORDER
+MainWindow.WINDOW_W = MainWindow.WINDOW_W_FOLDED + SIDE_GAP + MainWindow.SIDEBAR_W
+MainWindow.WINDOW_H = FIELD_TOP + C.FIELD_H + PAD + BORDER
 
 MainWindow.FRAME_NAME = "MurkyJourneyFrame"
 
--- game: controller (MurkyJourney.lua) with OnRestartClicked(), Hide(), SavePosition().
+-- game: controller (MurkyJourney.lua) with OnRestartClicked(), Hide(), SavePosition(),
+-- ShowMainMenu(), ToggleSidebar().
 function MainWindow.Create(game)
   local db = game.db
   local frame = CreateFrame("Frame", MainWindow.FRAME_NAME, UIParent)
-  frame:SetSize(WINDOW_W, WINDOW_H)
+  frame:SetSize(MainWindow.WINDOW_W, MainWindow.WINDOW_H)
   frame:SetFrameStrata("HIGH")
   frame:SetToplevel(true)
   frame:SetClampedToScreen(true)
@@ -48,16 +60,13 @@ function MainWindow.Create(game)
   API.DontSavePosition(frame)
   API.CloseOnEscape(MainWindow.FRAME_NAME)
 
-  -- Window chrome
-  Widgets.AddBackground(frame, { 0.02, 0.04, 0.1, 0.97 }, { 0.05, 0.09, 0.2, 0.97 })
-  Widgets.AddBorder(frame, 0.55, 0.78, 1.0, 0.9, 2)
-  Widgets.AddBorder(frame, 0.2, 0.32, 0.5, 0.8, 1, "BORDER", 3)
+  local chrome = Widgets.WindowFrame(frame, BAND_H)
 
-  -- Header (drag handle)
+  -- Title band (drag handle)
   local header = CreateFrame("Frame", nil, frame)
-  header:SetPoint("TOPLEFT", 2, -2)
-  header:SetPoint("TOPRIGHT", -2, -2)
-  header:SetHeight(HEADER_H - 2)
+  header:SetPoint("TOPLEFT", BORDER - 4, -4)
+  header:SetPoint("TOPRIGHT", -(BORDER - 4), -4)
+  header:SetHeight(BORDER + BAND_H - 4)
   header:EnableMouse(true)
   header:RegisterForDrag("LeftButton")
   header:SetScript("OnDragStart", function() frame:StartMoving() end)
@@ -65,54 +74,78 @@ function MainWindow.Create(game)
     frame:StopMovingOrSizing()
     game:SavePosition()
   end)
-  Widgets.AddBackground(header, { 0.06, 0.16, 0.28, 1 }, { 0.12, 0.28, 0.44, 1 })
 
-  local icon = header:CreateTexture(nil, "ARTWORK")
-  icon:SetTexture(API.Asset("icon"))
-  icon:SetSize(30, 30)
-  icon:SetPoint("LEFT", 6, 0)
-
-  local title = Widgets.Font(header, 18, "OVERLAY", 0.75, 0.95, 1)
-  title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-  title:SetText(L.TITLE)
+  local ribbon = Widgets.Ribbon(frame, L.TITLE, 260, 46, 19)
+  ribbon:SetFrameLevel(header:GetFrameLevel() + 2)
 
   local close = Widgets.CloseButton(header, function() game:Hide() end)
-  close:SetPoint("RIGHT", -6, 0)
+  close:SetPoint("BOTTOMRIGHT", -6, 3)
+  local fold = Widgets.IconButton(header, "»", function() game:ToggleSidebar() end)
+  fold:SetPoint("RIGHT", close, "LEFT", -5, 0)
+  local restart = Widgets.Button(header, L.RESTART, 86, 24, function() game:OnRestartClicked() end, 12)
+  restart:SetPoint("RIGHT", fold, "LEFT", -5, 0)
+  local menu = Widgets.Button(header, L.MAIN_MENU, 116, 24, function() game:ShowMainMenu() end, 12)
+  menu:SetPoint("BOTTOMLEFT", 6, 3)
 
-  local restart = Widgets.Button(header, L.RESTART, 86, 22, function() game:OnRestartClicked() end, 12)
-  restart:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  -- the ribbon straddles the top border; on Classic the title sits in the band
+  Skins.Register(function(skin)
+    ribbon:ClearAllPoints()
+    if skin.ribbon then
+      ribbon:SetPoint("CENTER", frame, "TOP", 0, -6)
+    else
+      ribbon:SetPoint("CENTER", frame, "TOP", 0, -(BORDER - 2 + BAND_H / 2))
+    end
+  end)
 
   -- HUD strip
   local hud = CreateFrame("Frame", nil, frame)
-  hud:SetPoint("TOPLEFT", PAD, -HEADER_H)
-  hud:SetPoint("TOPRIGHT", -PAD, -HEADER_H)
-  hud:SetHeight(HUD_H)
+  hud:SetPoint("TOPLEFT", LEFT, -TOP)
+  hud:SetSize(C.FIELD_W, HUD_H)
 
   -- Play field
   local field = CreateFrame("Frame", nil, frame)
   field:SetSize(C.FIELD_W, C.FIELD_H)
-  field:SetPoint("BOTTOM", 0, PAD)
+  field:SetPoint("TOPLEFT", LEFT, -FIELD_TOP)
   local clipped = API.EnableClipping(field)
   local fieldBorder = CreateFrame("Frame", nil, frame)
-  fieldBorder:SetPoint("TOPLEFT", field, -1, 1)
-  fieldBorder:SetPoint("BOTTOMRIGHT", field, 1, -1)
+  fieldBorder:SetPoint("TOPLEFT", field, -3, 3)
+  fieldBorder:SetPoint("BOTTOMRIGHT", field, 3, -3)
   fieldBorder:SetFrameLevel(field:GetFrameLevel() + 30)
-  Widgets.AddBorder(fieldBorder, 0.35, 0.55, 0.8, 0.9, 1, "OVERLAY")
+  Widgets.Panel(fieldBorder, nil)
+
+  -- Sidebar slot (UI/Sidebar.lua fills it)
+  local side = CreateFrame("Frame", nil, frame)
+  side:SetPoint("TOPLEFT", LEFT + C.FIELD_W + SIDE_GAP, -TOP)
+  side:SetSize(MainWindow.SIDEBAR_W, MainWindow.WINDOW_H - TOP - PAD - BORDER)
 
   local window = {
     frame = frame,
+    chrome = chrome,
     header = header,
+    ribbon = ribbon,
     hud = hud,
     field = field,
     clipped = clipped,
+    side = side,
     restartButton = restart,
+    menuButton = menu,
+    foldButton = fold,
+    closeButton = close,
   }
 
   MainWindow.ApplyLayout(window, db)
   return window
 end
 
--- Position and scale from the SavedVariables.
+-- Folds the sidebar away (narrow window) or shows it.
+function MainWindow.SetFolded(window, folded)
+  window.side:SetShown(not folded)
+  window.frame:SetWidth(folded and MainWindow.WINDOW_W_FOLDED or MainWindow.WINDOW_W)
+  window.foldButton:SetLabel(folded and "«" or "»")
+  window.foldButton.tooltip = folded and L.SIDEBAR_SHOW or L.SIDEBAR_HIDE
+end
+
+-- Position, scale and fold from the SavedVariables.
 function MainWindow.ApplyLayout(window, db)
   local frame = window.frame
   local w = db.window
@@ -123,4 +156,5 @@ function MainWindow.ApplyLayout(window, db)
   else
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   end
+  MainWindow.SetFolded(window, w.folded and true or false)
 end

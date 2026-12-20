@@ -44,4 +44,16 @@ Murky is drawn in profile, facing right, by `scripts/murky-profile.py` (called f
 
 **Zones.** Every zone has the same three layers as the winter scenery, with the same sizes and the ground surface at the same height, drawn by `scripts/zones.py` (`build-assets.py` calls it). The sky texture also holds the far landscape at its bottom, because it is the only layer seen during the whole climb. The columns above read sky / far / ground. Winterspring uses `bg_sky`, `trees_far` and `ground`. `python scripts/zones.py [zone…]` writes previews to `Images/zones/` (left: the start; right: the climb).
 
+**Skins.** `scripts/ui-skins.py` (called by `build-assets.py`; `--only skin_` rebuilds only these) draws the frame art of each skin `<id>` (`alliance`, `horde`, `violet`, `dragon`, `classic`). The game turns and mirrors the corner and edge pieces with `SetTexCoord`, so each skin needs only one of each:
+
+| File | Size | Use |
+|---|---|---|
+| `skin_<id>_win_corner.tga`, `skin_<id>_win_edge.tga` | 32×32, 8×32 | the window frame: top-left corner and top edge |
+| `skin_<id>_pan_corner.tga`, `skin_<id>_pan_edge.tga` | 16×16, 4×16 | panels, slots, tabs, cards: corner and edge |
+| `skin_<id>_ribbon.tga` | 256×64 | the title ribbon (not used by Classic, which has a band) |
+| `skin_<id>_btn1_cap.tga`, `_btn1_mid.tga` (and `btn1h`, `btn2`, `btn2h`) | 32×64, 4×64 | pill buttons: left cap (mirrored for the right) and middle strip; `1` main, `2` secondary, `h` hover |
+| `skin_pan_mask.tga` | 16×16 | white rounded corner, tinted to a panel's fill on the rounded skins |
+| `skin_rock.tga` | 128×128 | the rock tile of the metal skins (repeats) |
+| `skin_badge.tga` | 32×32 | white disc with an outline, tinted gold / silver / bronze for ranks |
+
 `Images/assets_preview.png` is a contact sheet for review. It is not packaged.
