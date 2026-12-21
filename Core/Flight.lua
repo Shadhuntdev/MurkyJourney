@@ -80,6 +80,48 @@ function Flight.Fractions(points)
   return cum
 end
 
+-- How far along a route a map position is, from 0 (the origin) to 1 (the destination):
+-- the closest point of the route's line { origin, stop 1, ..., destination } to (x, y).
+-- Returns nil without a route of some length.
+-- shortcut: map coordinates are not square in yards, so the fraction is an estimate; good enough for a "≈" ETA.
+function Flight.Along(points, x, y)
+  if type(points) ~= "table" or #points < 2 or type(x) ~= "number" or type(y) ~= "number" then
+    return nil
+  end
+  local total, best, bestD = 0, 0, math.huge
+  for i = 2, #points do
+    local a, b = points[i - 1], points[i]
+    local dx, dy = b[1] - a[1], b[2] - a[2]
+    local len2 = dx * dx + dy * dy
+    local len = math.sqrt(len2)
+    local t = len2 > 0 and ((x - a[1]) * dx + (y - a[2]) * dy) / len2 or 0
+    t = math.max(0, math.min(1, t))
+    local px, py = a[1] + dx * t - x, a[2] + dy * t - y
+    local d = px * px + py * py
+    if d < bestD then
+      bestD, best = d, total + len * t
+    end
+    total = total + len
+  end
+  if total <= 0 then
+    return nil
+  end
+  return best / total
+end
+
+-- Seconds left on a route flown for the first time, from how far along it we are
+-- (Flight.Along) and the time so far; nil until the estimate means something.
+Flight.MIN_ALONG = 0.05
+function Flight.EstimateLeft(along, elapsed)
+  if not along or along < Flight.MIN_ALONG or elapsed <= 0 then
+    return nil
+  end
+  if along >= 1 then
+    return 0
+  end
+  return elapsed * (1 - along) / along
+end
+
 -- The stop where a landing asked for now ("land at the next stop") puts us down.
 -- stops: { stop 1, ..., destination } names; fractions: Flight.Fractions or nil;
 -- total: the whole route's known time or nil; elapsed: seconds since takeoff.

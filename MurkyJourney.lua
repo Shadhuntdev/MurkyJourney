@@ -321,7 +321,8 @@ function Game:OnTakeoff()
     from = pick.from, to = pick.to, key = key, start = now, tick = now,
     expected = expected,
     total = expected,                                   -- the whole route's time
-    stops = pick.stops, fractions = MJ.Flight.Fractions(pick.points),
+    stops = pick.stops, fractions = MJ.Flight.Fractions(pick.path or pick.points),
+    map = pick.map, path = pick.path,                   -- to estimate a new route's progress (UI/FlightBar.lua)
     bar = self.db.flight.autoOpen and true or false,
   }
   self.flight = flight
@@ -345,6 +346,15 @@ function Game:OnEarlyLanding()
   local i, t = MJ.Flight.NextStop(self.db.flight.routes, flight.from, flight.stops, flight.fractions,
     flight.total, now - flight.start)
   local stops = flight.stops
+  if not i and flight.along and flight.fractions then
+    -- a new route: the next stop is the first one ahead of where the bar saw us
+    for k = 1, #flight.fractions do
+      if flight.fractions[k] > flight.along then
+        i = k
+        break
+      end
+    end
+  end
   if i and i == #stops then
     return               -- the next stop is the destination: nothing changes
   end
@@ -352,8 +362,13 @@ function Game:OnEarlyLanding()
     flight.to = stops[i]
     flight.key = MJ.Flight.Key(flight.from, flight.to)
     flight.expected = MJ.Flight.Expected(self.db.flight.routes, flight.key) or t
+    if flight.path then
+      local path = {}
+      for k = 1, i + 1 do path[k] = flight.path[k] end
+      flight.path, flight.along, flight.readAt = path, nil, nil
+    end
   else
-    flight.to, flight.key, flight.expected = nil, nil, nil
+    flight.to, flight.key, flight.expected, flight.path = nil, nil, nil, nil
   end
   if flight.bar and self.built then
     self.flightBar:Start(flight, now - flight.start)

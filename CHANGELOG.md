@@ -7,6 +7,12 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.1-beta] - 2026-12-21
+
+### Changed
+- The flight bar now fills on a route flown for the first time too: it follows where you are along the route on the map, with the gryphon or wind rider at the edge of the fill, and shows an approximate time left ("Arriving in ≈1:30"). Share ETA still waits for a known time. Clients without map positions (or in an instance) keep the old "New route" bar.
+- Landing at the next stop on a new route picks the stop from where you are along the route.
+
 ## [0.4.0-beta] - 2026-12-20
 
 ### Added
