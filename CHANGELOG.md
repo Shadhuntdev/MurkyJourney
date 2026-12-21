@@ -7,6 +7,16 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.2-beta] - 2026-12-21
+
+### Changed
+- A route flown for the first time gets a better time left: after a few seconds it follows the speed you are actually flying, and once you have flown any route on a continent, a new route there shows "≈" from takeoff (the learned pace per map, `flight.pace`).
+- Clients without `C_TaxiMap` (WoW Forever) build the route from the taxi map's hops, so the bar can fill there too. The first position checks that the route and the player are on the same map space; if not, the bar falls back to the pulsing one.
+
+### Fixed
+- Flying in combat on Retail (Midnight) could raise Lua errors every half second: a hidden (secret) position is now skipped, and every position call is protected.
+- The "≈" time left no longer freezes when positions stop coming in; it keeps counting down.
+
 ## [0.4.1-beta] - 2026-12-21
 
 ### Changed

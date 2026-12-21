@@ -662,6 +662,46 @@ do
   check(F.EstimateLeft(0.01, 30) == nil and F.EstimateLeft(nil, 30) == nil and F.EstimateLeft(0.5, 0) == nil,
     "no estimate right after takeoff")
   check(F.Clock(0) == "0:00" and F.Clock(41.2) == "0:42" and F.Clock(62) == "1:02" and F.Clock(-3) == "0:00", "m:ss clock")
+
+  -- route length, learned pace, live rate
+  check(F.Length({ { 0, 0 }, { 0, 3 }, { 4, 3 } }) == 7, "length: the sum of the legs")
+  check(F.Length({ { 0, 0 }, { 0, 0 } }) == nil and F.Length({ { 0, 0 } }) == nil and F.Length(nil) == nil
+    and F.Length("x") == nil, "length: nothing for a point, a zero line or no route")
+  check(F.Length({ { 0, 0 }, { "a", 1 } }) == nil and F.Length({ { 0, 0 }, false }) == nil
+    and F.Length({ { 0, 0 }, { 1 } }) == nil, "length: a bad point gives nothing")
+  local paces = { a = 100, low = 0.5, high = 2e6, str = "9", [7] = 1 }
+  check(F.Pace(paces, "a") == 100 and F.Pace(paces, 7) == 1 and F.Pace(paces, "b") == nil, "pace: known and unknown maps")
+  check(F.Pace(paces, "low") == nil and F.Pace(paces, "high") == nil and F.Pace(paces, "str") == nil,
+    "pace: a saved value out of range or not a number is ignored")
+  check(F.Pace(nil, "a") == nil and F.Pace("x", "a") == nil and F.Pace(paces, nil) == nil, "pace: no table or no map")
+  local pc = {}
+  check(F.RecordPace(pc, 1, 0.5, 50) and pc[1] == 100, "record pace: the first flight sets it")
+  check(F.RecordPace(pc, 1, 1, 200) and math.abs(pc[1] - (100 * 0.6 + 200 * 0.4)) < 1e-9, "record pace: blended 60/40 with the known one")
+  pc[2] = "bad"
+  check(F.RecordPace(pc, 2, 1, 50) and pc[2] == 50, "record pace: a broken saved value is replaced")
+  local before = pc[1]
+  check(not F.RecordPace(pc, 1, 1, 5) and not F.RecordPace(pc, 1, 1, 4000) and pc[1] == before, "record pace: time outside the limits")
+  check(not F.RecordPace(pc, 1, 0, 60) and not F.RecordPace(pc, 1, -1, 60) and not F.RecordPace(pc, 1, nil, 60)
+    and not F.RecordPace(pc, 1, 1, nil) and not F.RecordPace(pc, nil, 1, 60) and pc[1] == before, "record pace: bad length, time or map")
+  check(not F.RecordPace(pc, 3, 1e9, 60) and pc[3] == nil, "record pace: a pace under the minimum is dropped")
+  check(not F.RecordPace(pc, 3, 1e-9, 60) and pc[3] == nil, "record pace: a pace over the maximum is dropped")
+  local rate, counted = F.SmoothRate(nil, 0.02)
+  check(rate == 0.02 and counted, "rate: the first sample is the rate")
+  rate, counted = F.SmoothRate(0.02, 0.04)
+  check(math.abs(rate - 0.026) < 1e-12 and counted, "rate: a new sample counts 30%")
+  for _, bad in ipairs({ 0, -1, "x" }) do
+    rate, counted = F.SmoothRate(0.02, bad)
+    check(rate == 0.02 and not counted, "rate: ignores " .. tostring(bad))
+  end
+  rate, counted = F.SmoothRate(nil, nil)
+  check(rate == nil and not counted, "rate: no sample, no rate")
+  check(F.LeftByRate(0.5, 0.01) == 50 and F.LeftByRate(0, 0.5) == 2, "left by rate")
+  check(F.LeftByRate(0.5, 0.01, 10) == 40 and F.LeftByRate(0.5, 0.01, 99) == 0, "left by rate keeps counting down")
+  local _, off = F.Along({ { 0, 0 }, { 1, 0 } }, 0.5, 0.3)
+  check(math.abs(off - 0.3) < 1e-9, "along also gives the distance off the route")
+  check(F.LeftByRate(1, 0.01) == 0 and F.LeftByRate(1.2, 0.01) == 0, "left by rate: never negative")
+  check(F.LeftByRate(nil, 0.01) == nil and F.LeftByRate(0.5, nil) == nil and F.LeftByRate(0.5, 0) == nil
+    and F.LeftByRate(0.5, -1) == nil, "left by rate: nothing without a position or a positive rate")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

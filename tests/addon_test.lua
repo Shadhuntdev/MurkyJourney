@@ -1008,7 +1008,7 @@ do
 
   -- a new route on a client with map positions: the bar follows the player along it
   routes["Stormwind>Menethil Harbor"], routes["Stormwind>Thelsamar"] = nil, nil
-  taxi.map, taxi.pos = 1415, { 0, 0 }
+  taxi.map, taxi.pos = 1415, { 0, 0.001 }
   inGroup = true
   TakeTaxiNode(3)
   check(Game.picked.map == 1415 and #Game.picked.path == 3, "the hook reads the route on the flight map")
@@ -1039,6 +1039,173 @@ do
   FireEvent("PLAYER_CONTROL_GAINED")
   check(routes["Stormwind>Thelsamar"] == 42, "the new stop's time is kept")
   inGroup = false
+
+  -- first-time routes: secret or empty positions, errors, no C_TaxiMap, learned pace, live rate
+  local function takeoff()
+    TakeTaxiNode(3)
+    taxi.on = true
+    FireEvent("PLAYER_CONTROL_LOST")
+    Frame(win, 1 / 60)
+  end
+  local function land()
+    taxi.on = false
+    FireEvent("PLAYER_CONTROL_GAINED")
+  end
+  local function fillAt(p) return math.abs(bar.fill:GetWidth() - (bar.barW - 8) * p) < 0.01 end
+  local function reset()
+    routes["Stormwind>Menethil Harbor"], routes["Stormwind>Thelsamar"] = nil, nil
+    MurkyJourneyDB.flight.pace = {}
+  end
+  reset()
+  taxi.map = 1415
+  local made2 = created.textures + created.frames + created.fontstrings
+
+  -- (a) a secret value, or (0, 0), does not move the bar
+  local oldSecret = _G.issecretvalue
+  _G.issecretvalue = function(v) return v == 0.5 end
+  taxi.pos = { 0, 0.5 }
+  takeoff()
+  Advance(2)
+  check(pcall(Frame, win, 1 / 60), "a secret position raises no error")
+  check(Game.flight.along == nil and bar.fill._alpha ~= 1, "a secret position does not move the bar")
+  taxi.pos = { 0, 0.25 }
+  Advance(1)
+  Frame(win, 1 / 60)
+  check(fillAt(0.25), "the bar moves once the position is plain")
+  land()
+  _G.issecretvalue = oldSecret
+  reset()
+  taxi.pos = { 0, 0 }
+  takeoff()
+  Advance(2)
+  check(pcall(Frame, win, 1 / 60) and Game.flight.along == nil and bar.fill._alpha ~= 1, "(0, 0) is no position")
+  land()
+  reset()
+
+  -- (b) a position read that errors is swallowed
+  local oldGet = C_Map.GetPlayerMapPosition
+  C_Map.GetPlayerMapPosition = function() error("secret") end
+  takeoff()
+  Advance(2)
+  check(pcall(Frame, win, 1 / 60) and Game.flight.along == nil, "an erroring position read is swallowed")
+  C_Map.GetPlayerMapPosition = function() return { GetXY = function() error("secret") end } end
+  Advance(1)
+  check(pcall(Frame, win, 1 / 60) and Game.flight.along == nil, "an erroring GetXY is swallowed")
+  C_Map.GetPlayerMapPosition = oldGet
+  land()
+  reset()
+
+  -- (c) a Forever-style client: no C_TaxiMap, the path from the taxi coordinates
+  local oldTaxiMap = _G.C_TaxiMap
+  _G.C_TaxiMap = nil
+  local function nodeXY(slot, hop, k) return taxi.nodes[taxi.routes[slot][hop]][k] end
+  _G.TaxiGetSrcX = function() return taxi.nodes[1][3] end
+  _G.TaxiGetSrcY = function() return taxi.nodes[1][4] end
+  _G.TaxiGetDestX = function(slot, hop) return nodeXY(slot, hop, 3) end
+  _G.TaxiGetDestY = function(slot, hop) return nodeXY(slot, hop, 4) end
+  taxi.pos = { 0, 0.001 }
+  takeoff()
+  check(Game.picked == nil and Game.flight.map == 1415 and #Game.flight.path == 3 and Game.flight.path[3][2] == 1,
+    "no C_TaxiMap: the path comes from the taxi coordinates")
+  taxi.pos = { 0, 0.25 }
+  Advance(30)
+  Frame(win, 1 / 60)
+  check(fillAt(0.25) and bar.eta._text == L.FLIGHT_ETA_ABOUT:format("1:30"), "no C_TaxiMap: the bar fills")
+  land()
+  reset()
+  -- a missing coordinate: no path, no error
+  _G.TaxiGetDestY = function(slot, hop) if hop == 2 then return nil end return nodeXY(slot, hop, 4) end
+  check(pcall(TakeTaxiNode, 3) and Game.picked.path == nil and Game.picked.map == nil, "no C_TaxiMap: a missing coordinate gives no path")
+  _G.TaxiGetDestY = function() error("boom") end
+  check(pcall(TakeTaxiNode, 3) and Game.picked.path == nil, "no C_TaxiMap: an erroring taxi call is swallowed")
+  _G.TaxiGetSrcX, _G.TaxiGetSrcY, _G.TaxiGetDestX, _G.TaxiGetDestY = nil, nil, nil, nil
+  _G.C_TaxiMap = oldTaxiMap
+  reset()
+
+  -- (d) learned pace: a later new route on the same map shows an estimate from the start
+  taxi.pos = nil
+  takeoff()
+  check(bar.eta._text == L.FLIGHT_NEW:format("0:00"), "no pace known: only the time in flight")
+  Advance(100)
+  land()
+  check(routes["Stormwind>Menethil Harbor"] == 100 and MurkyJourneyDB.flight.pace[1415] == 100, "the flight's pace is kept for the map")
+  routes["Stormwind>Menethil Harbor"] = nil
+  inGroup = true
+  takeoff()
+  Advance(20)
+  Frame(win, 1 / 60)
+  check(Game.flight.expected == nil and fillAt(0.2) and bar.eta._text == L.FLIGHT_ETA_ABOUT:format("1:20"),
+    "learned pace: an approximate time left with no position")
+  check(bar.button._alpha == 0.4, "learned pace: the ETA is not shared")
+  land()
+  inGroup = false
+  reset()
+
+  -- (e) live rate: after 4 samples the time left follows the speed
+  inGroup = false
+  taxi.pos = { 0, 0.1 }
+  takeoff()
+  for t = 1, 3 do
+    Advance(1)
+    taxi.pos = { 0, 0.1 + 0.02 * t }
+    Frame(win, 1 / 60)
+  end
+  check(Game.flight.rateN == 3 and bar.eta._text == L.FLIGHT_ETA_ABOUT:format("0:16"),
+    "under 4 samples: the first-second estimate (3 * 0.84 / 0.16)")
+  for t = 4, 6 do
+    Advance(1)
+    taxi.pos = { 0, 0.1 + 0.02 * t }
+    Frame(win, 1 / 60)
+  end
+  check(Game.flight.rateN == 6 and math.abs(Game.flight.rate - 0.02) < 1e-9, "the live rate is the speed flown")
+  check(bar.eta._text == L.FLIGHT_ETA_ABOUT:format("0:39"), "the time left is (1 - along) / rate")
+
+  -- (f) landing early resets the rate
+  TaxiRequestEarlyLanding()
+  check(Game.flight.to == "Thelsamar" and Game.flight.rate == nil and Game.flight.rateN == nil,
+    "landing early resets the rate")
+  Advance(1)
+  taxi.pos = { 0, 0.26 }
+  Frame(win, 1 / 60)
+  check(Game.flight.rateN == 1 and math.abs(Game.flight.rate - 0.1) < 1e-9, "after landing early the rate starts over (0.1 along per second)")
+  land()
+  reset()
+
+  -- (g) the time left keeps counting down when positions stop coming in
+  taxi.pos = { 0, 0.1 }
+  takeoff()
+  for t = 1, 6 do
+    Advance(1)
+    taxi.pos = { 0, 0.1 + 0.02 * t }
+    Frame(win, 1 / 60)
+  end
+  taxi.pos = nil
+  Advance(10)
+  Frame(win, 1 / 60)
+  check(bar.eta._text == L.FLIGHT_ETA_ABOUT:format("0:29"), "no new position: the estimate still counts down")
+  land()
+  reset()
+
+  -- (h) the path's space is checked against the first position
+  local nodes = taxi.nodes
+  taxi.nodes = { { "Stormwind", "CURRENT", 0.2, 0.1 }, { "Thelsamar, Loch Modan", "REACHABLE", 0.4, 0.3 },
+    { "Menethil Harbor, Wetlands", "REACHABLE", 0.6, 0.5 } }
+  taxi.pos = { 0.2, 0.9 }          -- the origin, with y counted from the other edge
+  takeoff()
+  check(Game.flight.flipY == true and Game.flight.path and Game.flight.along == 0, "an upside-down path is read flipped")
+  taxi.pos = { 0.4, 0.7 }
+  Advance(2)
+  Frame(win, 1 / 60)
+  check(math.abs(Game.flight.along - 0.5) < 1e-9, "flipped positions follow the route")
+  land()
+  taxi.pos = { 0.9, 0.9 }          -- nowhere near the route either way
+  takeoff()
+  check(Game.flight.path == nil and Game.flight.along == nil and bar.fill._alpha ~= 1,
+    "a path in another space is dropped: the bar pulses")
+  land()
+  taxi.nodes = nodes
+  reset()
+  check(created.textures + created.frames + created.fontstrings == made2, "no objects created by the position tests")
   taxi.map, taxi.pos = nil, nil
   taxi.routes = {}
 

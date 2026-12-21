@@ -106,7 +106,7 @@ function Flight.Along(points, x, y)
   if total <= 0 then
     return nil
   end
-  return best / total
+  return best / total, math.sqrt(bestD)
 end
 
 -- Seconds left on a route flown for the first time, from how far along it we are
@@ -120,6 +120,69 @@ function Flight.EstimateLeft(along, elapsed)
     return 0
   end
   return elapsed * (1 - along) / along
+end
+
+-- Length of a route's line in map units (1 = the whole map), or nil if a point is bad or it has none.
+function Flight.Length(points)
+  if type(points) ~= "table" or #points < 2 then
+    return nil
+  end
+  local total = 0
+  for i = 2, #points do
+    local a, b = points[i - 1], points[i]
+    if type(a) ~= "table" or type(b) ~= "table" or type(a[1]) ~= "number" or type(a[2]) ~= "number"
+      or type(b[1]) ~= "number" or type(b[2]) ~= "number" then
+      return nil
+    end
+    total = total + math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+  end
+  return total > 0 and total or nil
+end
+
+-- Seconds per map unit of route length, kept per map id (db.flight.pace). A saved
+-- value outside these limits (a hand-edited file) is ignored.
+Flight.MIN_PACE = 1
+Flight.MAX_PACE = 1e6
+function Flight.Pace(paces, map)
+  local v = type(paces) == "table" and map and paces[map]
+  if type(v) == "number" and v >= Flight.MIN_PACE and v <= Flight.MAX_PACE then
+    return v
+  end
+  return nil
+end
+
+-- Keeps the pace of a flight (blended with the one known). True if it was kept.
+function Flight.RecordPace(paces, map, length, seconds)
+  if not (map and type(length) == "number" and length > 0 and type(seconds) == "number"
+    and seconds >= Flight.MIN_TIME and seconds <= Flight.MAX_TIME) then
+    return false
+  end
+  local new = seconds / length
+  if new < Flight.MIN_PACE or new > Flight.MAX_PACE then
+    return false
+  end
+  local old = Flight.Pace(paces, map)
+  paces[map] = old and (old * 0.6 + new * 0.4) or new
+  return true
+end
+
+-- Moving average of the progress per second: the new sample counts 30%.
+-- Non-positive samples are ignored. Returns the new rate and whether it counted.
+function Flight.SmoothRate(rate, sample)
+  if type(sample) ~= "number" or sample <= 0 then
+    return rate, false
+  end
+  return rate and (rate * 0.7 + sample * 0.3) or sample, true
+end
+
+-- Seconds left at a progress rate (along per second); nil without a rate.
+-- since: seconds since that position was read, so the time keeps counting down
+-- while no new position comes in (combat, an instance, a stalled projection).
+function Flight.LeftByRate(along, rate, since)
+  if not along or not rate or rate <= 0 then
+    return nil
+  end
+  return math.max(0, (1 - along) / rate - (since or 0))
 end
 
 -- The stop where a landing asked for now ("land at the next stop") puts us down.

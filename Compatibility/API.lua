@@ -167,9 +167,82 @@ function API.PlayerMapPos(map)
   if not (map and C_Map and C_Map.GetPlayerMapPosition) then
     return nil
   end
-  local pos = C_Map.GetPlayerMapPosition(map, "player")
-  if pos and pos.GetXY then
-    return pos:GetXY()
+  -- Retail (Midnight) can hand back secret values in combat: arithmetic on them
+  -- raises errors, so read inside pcall and drop anything that is not a plain number.
+  local ok, pos = pcall(C_Map.GetPlayerMapPosition, map, "player")
+  if not ok or type(pos) ~= "table" or not pos.GetXY then
+    return nil
+  end
+  local ok2, x, y = pcall(pos.GetXY, pos)
+  if not ok2 then
+    return nil
+  end
+  if issecretvalue and (issecretvalue(x) or issecretvalue(y)) then
+    return nil
+  end
+  if type(x) ~= "number" or type(y) ~= "number" or (x == 0 and y == 0) then
+    return nil           -- (0, 0) is what the client returns when it has no position
+  end
+  return x, y
+end
+
+-- Map id for the fallback path (clients without C_TaxiMap): the flight map's id,
+-- else the continent the player is on (the best map up through its parents).
+local function FallbackMapID()
+  local map = GetTaxiMapID and GetTaxiMapID()
+  if type(map) == "number" and map > 0 then
+    return map
+  end
+  if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetMapInfo and Enum and Enum.UIMapType) then
+    return nil
+  end
+  local id = C_Map.GetBestMapForUnit("player")
+  for _ = 1, 10 do
+    local info = type(id) == "number" and C_Map.GetMapInfo(id)
+    if type(info) ~= "table" then
+      return nil
+    end
+    if info.mapType == Enum.UIMapType.Continent then
+      return id
+    end
+    id = info.parentMapID
+  end
+  return nil
+end
+
+-- The route's map id and path { origin, stop 1, ..., destination } on that map, or nil.
+-- C_TaxiMap is the first choice; without it (WoW Forever) the client's own taxi
+-- coordinates are used: TaxiGetSrcX/Y for the origin, TaxiGetDestX/Y for each hop.
+local function BuildPath(fromSlot, slot, hops)
+  local map, onMap = MapNodes()
+  local n = math.max(hops, 1)
+  local path
+  if onMap then
+    path = fromSlot and { onMap[fromSlot] }
+    if path then
+      if hops == 0 then
+        path[2] = onMap[slot]
+      else
+        for i = 1, hops do
+          path[i + 1] = onMap[TaxiGetNodeSlot(slot, i, false)]
+        end
+      end
+    end
+  elseif TaxiGetSrcX and TaxiGetSrcY and TaxiGetDestX and TaxiGetDestY and GetNumRoutes then
+    map = FallbackMapID()
+    local x, y = TaxiGetSrcX(slot, 1), TaxiGetSrcY(slot, 1)
+    path = map and type(x) == "number" and type(y) == "number" and { { x, y } }
+    for i = 1, path and n or 0 do
+      x, y = TaxiGetDestX(slot, i), TaxiGetDestY(slot, i)
+      if type(x) ~= "number" or type(y) ~= "number" then
+        path = nil
+        break
+      end
+      path[i + 1] = { x, y }
+    end
+  end
+  if path and #path == n + 1 then
+    return map, path
   end
   return nil
 end
@@ -202,15 +275,12 @@ function API.HookTakeTaxi(fn)
       stops = {},
     }
     local points = fromSlot and { NodePoint(fromSlot) }
-    local map, onMap = MapNodes()
-    local path = fromSlot and onMap and { onMap[fromSlot] }
     -- the hops of the route: each one ends at a stop, the last at the destination
     local hops = (GetNumRoutes and TaxiGetNodeSlot) and GetNumRoutes(slot) or 0
     for i = 1, hops do
       local stop = TaxiGetNodeSlot(slot, i, false)
       route.stops[i] = ShortNode(TaxiNodeName(stop))
       if points then points[i + 1] = NodePoint(stop) end
-      if path then path[i + 1] = onMap[stop] end
     end
     if hops == 0 then
       route.stops[1] = route.to
@@ -218,10 +288,9 @@ function API.HookTakeTaxi(fn)
     if points and #points == hops + 1 then
       route.points = points
     end
-    if hops == 0 and path then
-      path[2] = onMap[slot]
-    end
-    if path and #path == math.max(hops, 1) + 1 then
+    -- the hook must never error: a failure here only means no path
+    local ok, map, path = pcall(BuildPath, fromSlot, slot, hops)
+    if ok and path then
       route.map, route.path = map, path
     end
     fn(route)
