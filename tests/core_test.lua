@@ -651,6 +651,16 @@ do
   i, t = F.NextStop(r, "A", { "B", "C", "D" }, { 0.25, 0.5, 1 }, 200, 150)
   check(i == 3 and t == 200, "past the last stop: the destination")
   check(F.NextStop(r, "A", {}, nil, nil, 1) == nil and F.NextStop(r, "A", nil, nil, nil, 1) == nil, "no stops")
+  local line = { { 0, 0 }, { 0, 3 }, { 4, 3 } }
+  check(F.Along(line, 0, 0) == 0 and F.Along(line, 4, 3) == 1, "along: origin and destination")
+  check(math.abs(F.Along(line, 1, 1.5) - 1.5 / 7) < 1e-9, "along: a point beside the first leg")
+  check(math.abs(F.Along(line, 2, 4) - 5 / 7) < 1e-9, "along: a point off the second leg")
+  check(F.Along(line, -5, -5) == 0 and F.Along(line, 9, 3) == 1, "along: before and past the ends")
+  check(F.Along({ { 1, 1 }, { 1, 1 } }, 1, 1) == nil and F.Along(line, nil, 1) == nil and F.Along(nil, 0, 0) == nil,
+    "along: nothing without a route or a position")
+  check(F.EstimateLeft(0.25, 30) == 90 and F.EstimateLeft(1, 30) == 0, "time left from how far along")
+  check(F.EstimateLeft(0.01, 30) == nil and F.EstimateLeft(nil, 30) == nil and F.EstimateLeft(0.5, 0) == nil,
+    "no estimate right after takeoff")
   check(F.Clock(0) == "0:00" and F.Clock(41.2) == "0:42" and F.Clock(62) == "1:02" and F.Clock(-3) == "0:00", "m:ss clock")
 end
 

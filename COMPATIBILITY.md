@@ -45,6 +45,7 @@ The code already avoids APIs that those clients might lack (see the table below)
 | `RAID_CLASS_COLORS` | class colors in the lists | the skin's text color |
 | `UnitOnTaxi`, `PLAYER_CONTROL_LOST` / `PLAYER_CONTROL_GAINED` | takeoff and landing | no `UnitOnTaxi`: flights are never seen; a missing event: `C_Timer` checks after picking a flight and the open window notice the change (a landing seen late keeps no time) |
 | `hooksecurefunc("TakeTaxiNode")`, `TaxiNodeName`, `NumTaxiNodes`, `TaxiNodeGetType` | the route picked on the flight map | the bar shows "In flight" with no route, and no time is learned |
+| `GetTaxiMapID`, `C_TaxiMap.GetAllTaxiNodes`, `C_Map.GetPlayerMapPosition` | where the player is along a route flown for the first time (the bar fills with an approximate time left) | without them, or with no position (instances), a new route shows a pulsing bar and the time in flight |
 | `GetNumRoutes`, `TaxiGetNodeSlot`, `TaxiNodePosition` | the stops of the route and where they lie on it | without positions, a stop's time is only known from an earlier flight that ended there; without hops, landing early shows "next stop" without an ETA |
 | `hooksecurefunc("TaxiRequestEarlyLanding")` | the player asks to land at the next stop (Blizzard's leave-vehicle button calls it in Retail and Classic; no event says so) | the bar keeps the first destination until landing |
 | `IsInGroup`, `IsInRaid`, `LE_PARTY_CATEGORY_INSTANCE` | the Share ETA channel | `GetNumRaidMembers` / `GetNumPartyMembers` (older clients); with neither, the button stays off |
@@ -91,6 +92,7 @@ These can't be checked outside WoW, so they haven't been tested yet:
 20. Options → AddOns → Murky's Journey shows the page on Retail and on Forever, and the switch is kept after `/reload`.
 21. `PLAYER_CONTROL_LOST` / `PLAYER_CONTROL_GAINED` fire on taxi takeoff and landing in both clients (otherwise the fallback checks take over and landings with the window closed are not timed).
 22. Landing at the next stop (leave-vehicle button on a flight with stops, Retail and Forever): the bar switches to the stop with "(landing early)", the time left matches, Share ETA names the stop, and the time to the stop is kept after landing. Also from the gamepad and possess bars, which call the same function.
+23. A route flown for the first time (Retail and Forever): the bar starts empty and fills as the flight goes on, the mount at the edge of the fill, never moving back; the "≈" time left is close to the real one and ends near 0:00. Check that `C_Map.GetPlayerMapPosition` on the flight map's id gives positions during the flight; on Forever, check whether these APIs exist at all (without them the old pulsing bar shows).
 
 ## Known limitations
 

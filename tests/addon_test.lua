@@ -265,6 +265,17 @@ local function SetupGlobals(toc)
   _G.GetNumRoutes = function(i) return taxi.routes[i] and #taxi.routes[i] or 0 end
   _G.TaxiGetNodeSlot = function(i, hop, isSource) assert(isSource == false, "hop destinations"); return taxi.routes[i][hop] end
   _G.TaxiRequestEarlyLanding = function() end
+  -- the flight map and the player's position on it (taxi.map nil: a client without them)
+  local function vec(x, y) return { GetXY = function() return x, y end } end
+  _G.GetTaxiMapID = function() return taxi.map end
+  _G.C_TaxiMap = { GetAllTaxiNodes = function(map)
+    local list = {}
+    for i, n in ipairs(taxi.nodes) do list[i] = { slotIndex = i, position = vec(n[3] or 0, n[4] or 0) } end
+    return map == taxi.map and list or {}
+  end }
+  _G.C_Map = { GetPlayerMapPosition = function(map, unit)
+    return map == taxi.map and unit == "player" and taxi.pos and vec(taxi.pos[1], taxi.pos[2]) or nil
+  end }
   _G.hooksecurefunc = function(name, post)
     local orig = _G[name]
     _G[name] = function(...) orig(...) post(...) end
@@ -994,6 +1005,41 @@ do
   FireEvent("PLAYER_CONTROL_GAINED")
   check(routes["Stormwind>Menethil Harbor"] == 100, "the whole route's time again")
   inGroup = false
+
+  -- a new route on a client with map positions: the bar follows the player along it
+  routes["Stormwind>Menethil Harbor"], routes["Stormwind>Thelsamar"] = nil, nil
+  taxi.map, taxi.pos = 1415, { 0, 0 }
+  inGroup = true
+  TakeTaxiNode(3)
+  check(Game.picked.map == 1415 and #Game.picked.path == 3, "the hook reads the route on the flight map")
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  Frame(win, 1 / 60)
+  check(bar.fill._alpha == 1 and bar.fill:GetWidth() == 1, "a new route starts empty, not pulsing")
+  taxi.pos = { 0, 0.25 }
+  Advance(30)
+  Frame(win, 1 / 60)
+  check(math.abs(bar.fill:GetWidth() - (bar.barW - 8) * 0.25) < 0.01, "the fill follows the distance flown")
+  check(bar.eta._text == L.FLIGHT_ETA_ABOUT:format("1:30") and bar.button._alpha == 0.4,
+    "approximate time left; an estimate is not shared")
+  taxi.pos = { 0, 0.2 }
+  Advance(1)
+  Frame(win, 1 / 60)
+  check(math.abs(bar.fill:GetWidth() - (bar.barW - 8) * 0.25) < 0.01, "the bar never goes back")
+  TaxiRequestEarlyLanding()
+  Frame(win, 1 / 60)
+  check(Game.flight.to == "Thelsamar" and #Game.flight.path == 2
+    and bar.route._text == L.FLIGHT_ROUTE_EARLY:format("Stormwind", "Thelsamar"), "landing early on a new route: Thelsamar")
+  taxi.pos = { 0, 0.3 }
+  Advance(1)
+  Frame(win, 1 / 60)
+  check(math.abs(bar.fill:GetWidth() - (bar.barW - 8) * 0.75) < 0.01, "the bar now measures the way to Thelsamar")
+  Advance(10)
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  check(routes["Stormwind>Thelsamar"] == 42, "the new stop's time is kept")
+  inGroup = false
+  taxi.map, taxi.pos = nil, nil
   taxi.routes = {}
 
   -- the option off: takeoff leaves the game closed

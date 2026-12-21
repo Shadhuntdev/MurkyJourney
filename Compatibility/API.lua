@@ -139,9 +139,46 @@ local function NodePoint(slot)
   return x and y and { x, y } or nil
 end
 
+-- The flight map's map id and each node's position on that map, by slot, so the
+-- player's position (API.PlayerMapPos) can be compared with the route. nil on
+-- clients without C_TaxiMap, C_Map or GetTaxiMapID (the bar then can't estimate).
+local function MapNodes()
+  if not (GetTaxiMapID and C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and C_Map and C_Map.GetPlayerMapPosition) then
+    return nil
+  end
+  local map = GetTaxiMapID()
+  local nodes = map and C_TaxiMap.GetAllTaxiNodes(map)
+  if type(nodes) ~= "table" then
+    return nil
+  end
+  local bySlot = {}
+  for _, node in ipairs(nodes) do
+    local pos = node.slotIndex and node.position
+    if pos and pos.GetXY then
+      local x, y = pos:GetXY()
+      if x and y then bySlot[node.slotIndex] = { x, y } end
+    end
+  end
+  return map, bySlot
+end
+
+-- The player's position on a map (0..1), or nil (no API, an instance, another continent).
+function API.PlayerMapPos(map)
+  if not (map and C_Map and C_Map.GetPlayerMapPosition) then
+    return nil
+  end
+  local pos = C_Map.GetPlayerMapPosition(map, "player")
+  if pos and pos.GetXY then
+    return pos:GetXY()
+  end
+  return nil
+end
+
 -- Calls fn(route) when the player picks a flight on the flight map, with
--- route = { from, to, stops = { stop 1, ..., to }, points = { origin, stop 1, ..., to } }
--- (node names and map positions; points is nil without TaxiNodePosition).
+-- route = { from, to, stops = { stop 1, ..., to }, points = { origin, stop 1, ..., to },
+--           map, path = { origin, stop 1, ..., to } }
+-- (node names and positions; points is nil without TaxiNodePosition; map and path,
+-- the same places on a map the player's position can be read on, nil without MapNodes).
 -- A post-hook (hooksecurefunc) only reads TakeTaxiNode's argument and the
 -- open flight map after the client ran it: it changes nothing and taints nothing.
 -- Returns false if the client lacks the API (the bar then shows no route).
@@ -165,18 +202,27 @@ function API.HookTakeTaxi(fn)
       stops = {},
     }
     local points = fromSlot and { NodePoint(fromSlot) }
+    local map, onMap = MapNodes()
+    local path = fromSlot and onMap and { onMap[fromSlot] }
     -- the hops of the route: each one ends at a stop, the last at the destination
     local hops = (GetNumRoutes and TaxiGetNodeSlot) and GetNumRoutes(slot) or 0
     for i = 1, hops do
       local stop = TaxiGetNodeSlot(slot, i, false)
       route.stops[i] = ShortNode(TaxiNodeName(stop))
       if points then points[i + 1] = NodePoint(stop) end
+      if path then path[i + 1] = onMap[stop] end
     end
     if hops == 0 then
       route.stops[1] = route.to
     end
     if points and #points == hops + 1 then
       route.points = points
+    end
+    if hops == 0 and path then
+      path[2] = onMap[slot]
+    end
+    if path and #path == math.max(hops, 1) + 1 then
+      route.map, route.path = map, path
     end
     fn(route)
   end)

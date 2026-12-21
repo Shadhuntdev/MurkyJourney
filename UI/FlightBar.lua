@@ -7,7 +7,9 @@
 
   The fill and the mount (gryphon for the Alliance, wind rider for the Horde)
   move with the flight's progress. A route flown for the first time has no
-  known time yet: the bar pulses and counts the time in flight. The button
+  known time yet: the bar follows where the player is along the route on the
+  map (Flight.Along) and shows an approximate time left. Without a position
+  (old clients, instances) it pulses and counts the time in flight. The button
   tells the party or raid the time left (MurkyJourney.lua, Game:ShareETA).
 
   Texts and the button are only refreshed when the shown second changes;
@@ -29,6 +31,7 @@ local BUTTON_W = 140
 local GAP = 8
 local INSET = 4
 local MOUNT = 46
+local READ_EVERY = 0.5    -- seconds between reads of the player's map position
 
 -- parent: the window's flight slot (FIELD_W x HEIGHT); game: controller with ShareETA().
 function FlightBar.Create(parent, game)
@@ -93,6 +96,20 @@ function FlightBar:Update(elapsed)
   local f = self.flight
   local inner = self.barW - 2 * INSET
   local p, left = Flight.Progress(f.expected, elapsed)
+  local estimate
+  if not p and f.path then
+    -- the client makes a new table per position read: twice a second, not every frame
+    if not f.readAt or elapsed - f.readAt >= READ_EVERY or elapsed < f.readAt then
+      f.readAt = elapsed
+      local along = Flight.Along(f.path, API.PlayerMapPos(f.map))
+      if along and along > (f.along or -1) then
+        f.along = along             -- never goes back
+      end
+    end
+    p = f.along
+    left = Flight.EstimateLeft(p, elapsed)
+    estimate = true
+  end
   local x
   if p then
     self.fill:SetAlpha(1)
@@ -112,12 +129,13 @@ function FlightBar:Update(elapsed)
     return
   end
   self.shown = second
-  if not p then
+  if not left then
     self.eta:SetText(L.FLIGHT_NEW:format(Flight.Clock(elapsed)))
   elseif second == 0 then
     self.eta:SetText(L.FLIGHT_LANDING)
   else
-    self.eta:SetText(L.FLIGHT_ETA:format(Flight.Clock(left)))
+    self.eta:SetText((estimate and L.FLIGHT_ETA_ABOUT or L.FLIGHT_ETA):format(Flight.Clock(left)))
   end
-  self.button:SetEnabled(p ~= nil and f.to ~= nil and second > 0 and API.GroupChannel() ~= nil)
+  -- only a known time is shared; an estimate stays on the bar
+  self.button:SetEnabled(f.expected ~= nil and f.to ~= nil and second > 0 and API.GroupChannel() ~= nil)
 end
