@@ -59,6 +59,7 @@ local defaults = {
   flight = {
     autoOpen = true,       -- open the game on takeoff (Options > AddOns)
     routes = {},           -- "From>To" -> seconds (Core/Flight.lua)
+    pace = {},             -- flight map id -> seconds per map unit of route length (Core/Flight.lua)
   },
 }
 
@@ -325,6 +326,7 @@ function Game:OnTakeoff()
     map = pick.map, path = pick.path,                   -- to estimate a new route's progress (UI/FlightBar.lua)
     bar = self.db.flight.autoOpen and true or false,
   }
+  self:SetPace(flight)
   self.flight = flight
   if flight.bar then
     self:Build()
@@ -332,6 +334,14 @@ function Game:OnTakeoff()
     self.flightBar:Start(flight)
     self.window.frame:Show()
   end
+end
+
+-- The path's length and, for a route with no learned time but a pace known for
+-- its map, the time that pace gives (paceTotal: the bar's guess from second one).
+function Game:SetPace(flight)
+  flight.length = MJ.Flight.Length(flight.path)
+  local pace = MJ.Flight.Pace(self.db.flight.pace, flight.map)
+  flight.paceTotal = (not flight.expected and pace and flight.length) and flight.length * pace or nil
 end
 
 -- The player asked to land at the next stop: the destination becomes that stop.
@@ -366,9 +376,12 @@ function Game:OnEarlyLanding()
       local path = {}
       for k = 1, i + 1 do path[k] = flight.path[k] end
       flight.path, flight.along, flight.readAt = path, nil, nil
+      flight.rate, flight.rateN, flight.prevAlong, flight.prevAt = nil, nil, nil, nil
+      self:SetPace(flight)
     end
   else
     flight.to, flight.key, flight.expected, flight.path = nil, nil, nil, nil
+    flight.length, flight.paceTotal = nil, nil
   end
   if flight.bar and self.built then
     self.flightBar:Start(flight, now - flight.start)
@@ -380,7 +393,9 @@ function Game:OnLanding(record)
   local flight = self.flight
   self.flight = nil
   if record then
-    MJ.Flight.Record(self.db.flight.routes, flight.key, GetTime() - flight.start)
+    local seconds = GetTime() - flight.start
+    MJ.Flight.Record(self.db.flight.routes, flight.key, seconds)
+    MJ.Flight.RecordPace(self.db.flight.pace, flight.map, flight.length, seconds)
   end
   if flight.bar and self.built then
     MJ.MainWindow.SetFlightBar(self.window, false)

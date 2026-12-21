@@ -1,6 +1,6 @@
 ## Interface: 120107, 120200, 16001
 ## Title: MurkyJourney
-## Version: 0.4.1-beta
+## Version: 0.4.2-beta
 ## Notes: An arcade minigame: guide Murky, a jumpy baby murloc, up through the classic zones of Azeroth with your mouse.
 ## Notes-esES: Minijuego arcade: guía con el ratón a Murky, un murloc saltarín, por las zonas clásicas de Azeroth.
 ## Notes-esMX: Minijuego arcade: guía con el ratón a Murky, un murloc saltarín, por las zonas clásicas de Azeroth.

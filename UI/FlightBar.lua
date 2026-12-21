@@ -32,6 +32,11 @@ local GAP = 8
 local INSET = 4
 local MOUNT = 46
 local READ_EVERY = 0.5    -- seconds between reads of the player's map position
+local RATE_SAMPLES = 4    -- pace samples before the live pace gives the time left
+local RATE_SAMPLES_PACED = 10  -- more when a learned pace already gives a steadier estimate
+-- shortcut: the first position must lie this close to the route (map units, 0..1), else the
+-- path's coordinates are taken as another space (old clients' taxi map); check in game.
+local OFF_ROUTE = 0.1
 
 -- parent: the window's flight slot (FIELD_W x HEIGHT); game: controller with ShareETA().
 function FlightBar.Create(parent, game)
@@ -101,13 +106,42 @@ function FlightBar:Update(elapsed)
     -- the client makes a new table per position read: twice a second, not every frame
     if not f.readAt or elapsed - f.readAt >= READ_EVERY or elapsed < f.readAt then
       f.readAt = elapsed
-      local along = Flight.Along(f.path, API.PlayerMapPos(f.map))
+      local x, y = API.PlayerMapPos(f.map)
+      if x and f.flipY then y = 1 - y end
+      local along, off = Flight.Along(f.path, x, y)
+      if along and not f.checked then
+        -- the first position tells whether the path is in the player's map space:
+        -- as is, upside down (taxi maps drawn from the bottom left), or not at all
+        f.checked = true
+        if off > OFF_ROUTE then
+          local flipped, offFlipped = Flight.Along(f.path, x, 1 - y)
+          if offFlipped <= OFF_ROUTE then
+            f.flipY, along = true, flipped
+          else
+            f.path, along = nil, nil       -- learned pace or the pulsing bar instead
+          end
+        end
+      end
       if along and along > (f.along or -1) then
+        -- live pace: progress per second since the last advance
+        if f.prevAt and elapsed > f.prevAt then
+          local counted
+          f.rate, counted = Flight.SmoothRate(f.rate, (along - f.prevAlong) / (elapsed - f.prevAt))
+          if counted then f.rateN = (f.rateN or 0) + 1 end
+        end
+        f.prevAlong, f.prevAt = along, elapsed
         f.along = along             -- never goes back
       end
     end
-    p = f.along
-    left = Flight.EstimateLeft(p, elapsed)
+    -- until a position is read, the pace learned on this map (if any) drives the fill
+    local pp, pleft
+    if f.paceTotal then
+      pp, pleft = Flight.Progress(f.paceTotal, elapsed)
+    end
+    p = f.along or pp
+    local need = f.paceTotal and RATE_SAMPLES_PACED or RATE_SAMPLES
+    left = (f.rateN or 0) >= need and Flight.LeftByRate(f.along, f.rate, elapsed - f.prevAt)
+      or pleft or Flight.EstimateLeft(f.along, elapsed)
     estimate = true
   end
   local x
