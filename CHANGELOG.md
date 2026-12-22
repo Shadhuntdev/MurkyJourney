@@ -7,6 +7,14 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.4-beta] - 2026-12-21
+
+### Fixed
+- WoW Forever: guildmates' and friends' scores never showed up, because names with a surname ("Name Surname") were dropped as invalid. Every player needs this version to answer the others' requests.
+
+### Changed
+- The Share Score message tells the guild apart from the number of friends.
+
 ## [0.4.3-beta] - 2026-12-21
 
 ### Changed

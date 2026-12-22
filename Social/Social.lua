@@ -33,6 +33,9 @@ local LB = MJ.Leaderboard
 local Social = {}
 MJ.Social = Social
 
+local FOREVER = MJ.Client.flavor == "forever"
+LB.surnames = FOREVER
+
 local PREFIX = "MurkyJ"
 local TAB = "\t"
 local LOGIN_DELAY = 15        -- s after login before the first messages
@@ -78,11 +81,14 @@ local function After(seconds, fn)
   end
 end
 
--- A player's key: the name, plus "-Realm" when the realm is not ours.
+-- A player's key: the name, plus "-Realm" when the realm is not ours. On Forever
+-- it is "Name Surname" alone: its realms are shards that change between sessions.
 local function Key(name)
   name = str(name)
   if not name then return nil end
-  if Ambiguate then
+  if FOREVER then
+    name = name:match("^[^%-]+") or name
+  elseif Ambiguate then
     local ok, key = pcall(Ambiguate, name, "none")
     if ok and type(key) == "string" then name = key end
   else
@@ -92,7 +98,15 @@ local function Key(name)
 end
 
 function Social.PlayerName()
-  return Key(UnitName and UnitName("player"))
+  if not UnitName then return nil end
+  local name, surname = UnitName("player")
+  name, surname = str(name), FOREVER and str(surname)
+  -- without a surname, Forever may give the realm there
+  if name and surname and surname ~= (GetRealmName and plain(GetRealmName()))
+    and surname ~= (GetNormalizedRealmName and plain(GetNormalizedRealmName())) then
+    name = name .. " " .. surname
+  end
+  return Key(name)
 end
 
 function Social.PlayerClass()
