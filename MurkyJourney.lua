@@ -55,7 +55,8 @@ local defaults = {
     -- point, relPoint, x, y are written when the window is moved
   },
   minimap = { hide = false, angle = 225 },   -- UI/MinimapButton.lua
-  testMode = false,        -- main menu switch: a new zone every TEST_ZONE_TARGETS targets
+  testMode = false,        -- Options > AddOns: a new zone every TEST_ZONE_TARGETS targets
+  story = { done = 0, best = {}, seen = false },   -- story mode progress (Core/Story.lua)
   flight = {
     autoOpen = true,       -- open the game on takeoff (Options > AddOns)
     routes = {},           -- "From>To" -> seconds (Core/Flight.lua)
@@ -147,6 +148,7 @@ function Game:Build()
     self.engine:Jump()
   end)
 
+  self.renderer.pepeFree = MJ.Story.IsFinished(self.db.story)
   self.menu:ShowStart(self.db.best, false)
 end
 
@@ -158,6 +160,7 @@ function Game:OnUpdate(elapsed)
   self.renderer:Draw(engine, elapsed)
   self.hud:Update(engine, self.db.best)
   self.menu:Update(elapsed)
+  self.menu.story:Update(engine)
   local flight = self.flight
   if flight then
     local now = GetTime()
@@ -176,6 +179,10 @@ function Game:OnEngineEvent(event, a, b)
     self.renderer:Popup("+" .. b, a.cx, a.y + 26)
   elseif event == "whelp" then
     self.renderer:Popup("x2!", a.x, a.y + 24, true)
+  elseif event == "chapter" then
+    self:OnChapterDone(a)
+  elseif event == "gameover" and self.engine.chapter then
+    self.menu:ShowStoryFail(a, self.engine.chapter, self.engine.goal)   -- (no record, nothing shared)
   elseif event == "gameover" then
     local best = self.db.best
     local now = API.Now()
@@ -190,13 +197,66 @@ function Game:OnEngineEvent(event, a, b)
   end
 end
 
-function Game:StartGame()
+-- chapter: the story chapter to play; nil for Arcade.
+function Game:StartGame(chapter)
+  -- a chapter opened by test mode stays closed once it is off (Restart, Next...)
+  if chapter and chapter > MJ.Story.Open(self.db.story, self.db.testMode) then
+    self:ShowStory()
+    return
+  end
   self:Build()
   self.engine.testMode = self.db.testMode and true or false
   self.menu:HideAll()
   self.renderer:ClearPopups()
-  self.engine:Start()
-  self.renderer:ResetZones()
+  self.engine:Start(chapter)
+  self.renderer.pepeFree = not chapter and MJ.Story.IsFinished(self.db.story)
+  self.renderer:ResetZones(chapter)
+  if chapter then
+    self.menu.story:SetChapter(chapter, self.renderer.zone, self.engine.goal)
+  end
+end
+
+-- The story map (the introduction the first time). A running game is paused first.
+function Game:ShowStory()
+  if not self.db.story.seen then
+    self:ShowStoryIntro()
+    return
+  end
+  self:Build()
+  if self.engine.state == "playing" then
+    self.engine:Pause()
+  end
+  self.menu:HideAll()
+  self.menu.story:ShowMap(self.db.story, self.db.testMode)
+end
+
+function Game:ShowStoryIntro()
+  self:Build()
+  if self.engine.state == "playing" then
+    self.engine:Pause()
+  end
+  self.menu:HideAll()
+  self.menu.story:ShowIntro()
+end
+
+function Game:CloseStoryIntro()
+  self.db.story.seen = true
+  self:ShowStory()
+end
+
+-- The goal of a chapter was reached: keep the progress (not in test mode) and show it.
+function Game:OnChapterDone(results)
+  local engine = self.engine
+  local isBest = false
+  if not engine.testMode then
+    isBest = MJ.Story.Complete(self.db.story, engine.chapter, results.score)
+  end
+  self.menu:HideAll()
+  if engine.chapter == MJ.Story.COUNT then
+    self.menu.story:ShowEnd(MJ.Story.IsFinished(self.db.story))
+  else
+    self.menu.story:ShowDone(engine.chapter, self.renderer.zone, results, isBest)
+  end
 end
 
 function Game:Resume()
@@ -256,10 +316,9 @@ function Game:SetSharing(scope, on)
   end
 end
 
--- Main menu switch: takes effect with the next new game.
+-- Options > AddOns: takes effect with the next new game.
 function Game:SetTestMode(on)
   self.db.testMode = on and true or false
-  if self.built then self.menu:RefreshTestMode() end
 end
 
 -- Main menu button: shares our best game now and says how it went in the chat.
@@ -461,8 +520,9 @@ function Game:Pause()
   end
 end
 
+-- Restart the same mode: Arcade, or the chapter being played.
 function Game:OnRestartClicked()
-  self:StartGame()
+  self:StartGame(self.engine and self.engine.chapter)
 end
 
 function Game:OnWindowHidden()

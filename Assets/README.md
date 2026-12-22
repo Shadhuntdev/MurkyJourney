@@ -41,6 +41,10 @@ To replace a sprite with hand-made art, keep the **name, size and format**. The 
 | `ungoro_sky.tga`, `ungoro_far.tga`, `ungoro_ground.tga` | 512×512, 512×128, 512×128 | Un'Goro Crater: crater walls, smoking volcano, tree ferns / tree ferns / lush grass, glowing crystals | as `bg_sky`, `trees_far`, `ground` |
 | `burningsteppes_sky.tga`, `burningsteppes_far.tga`, `burningsteppes_ground.tga` | 512×512, 512×128, 512×128 | Burning Steppes: red sky, smoke, black jagged mountains, lava glow, embers / burnt rock spikes with a glowing rim / basalt with lava cracks | as `bg_sky`, `trees_far`, `ground` |
 | `plaguelands_sky.tga`, `plaguelands_far.tga`, `plaguelands_ground.tga` | 512×512, 512×128, 512×128 | Eastern Plaguelands: sickly sky, ruined walls, dead trees, green fog / dead trees, ruin / grey earth, plague puddles, mushrooms | as `bg_sky`, `trees_far`, `ground` |
+| `onyxia_sky.tga`, `onyxia_far.tga`, `onyxia_ground.tga` | 512×512, 512×128, 512×128 | Onyxia's Lair: cavern, lava falls, Onyxia with her wings open / rock spikes, eggs / basalt with lava cracks, eggs | as `bg_sky`, `trees_far`, `ground` |
+| `pepe.tga`, `pepe_happy.tga` | 128×128 | Pepe, the little red bird (original art, `scripts/story.py`): sitting / free, on the ending | 18×18 on Murky's head, larger on the story's screens |
+| `pepe_cage.tga` | 128×128 | Pepe in his cage: the goal of the last chapter | 64×64 |
+| `feather.tga` | 64×64 | Pepe's feather: the goal of the other chapters | 34×34 |
 
 Murky is drawn in profile, facing right, by `scripts/murky-profile.py` (called from `build-assets.py`). The renderer flips every frame horizontally with `SetTexCoord` when Murky moves left. To replace the art, keep the 10 Murky frames with the same names and poses: 4 run frames, rise/apex/fall, and 3 idle frames (2 breathing + blink).
 

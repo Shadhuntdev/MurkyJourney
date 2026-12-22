@@ -4,7 +4,7 @@
   The game window, drawn with the current skin (UI/Skins.lua):
 
     +---------------------- (title ribbon) -----------------------+
-    | [Main menu]                          [Restart] [>>] [X]      |  title band (drag to move)
+    | [Main menu] v0.0.0                   [Restart] [>>] [X]     |  title band (drag to move)
     | [Score][Height][Targets][Whelps][Best]  +------------------+ |  HUD slots
     | +------------------------------------+  | your record      | |
     | |                                    |  | Me|Guild|Friends | |
@@ -91,6 +91,9 @@ function MainWindow.Create(game)
   restart:SetPoint("RIGHT", fold, "LEFT", -5, 0)
   local menu = Widgets.Button(header, L.MAIN_MENU, 116, 24, function() game:ShowMainMenu() end, 12)
   menu:SetPoint("BOTTOMLEFT", 6, 3)
+  local version = Widgets.Text(header, 10, "muted")
+  version:SetPoint("LEFT", menu, "RIGHT", 6, 0)
+  version:SetText("v" .. (API.AddonVersion() or "?"))
 
   -- the ribbon straddles the top border; on Classic the title sits in the band
   Skins.Register(function(skin)
@@ -141,6 +144,7 @@ function MainWindow.Create(game)
     flight = flight,
     restartButton = restart,
     menuButton = menu,
+    version = version,
     foldButton = fold,
     closeButton = close,
   }

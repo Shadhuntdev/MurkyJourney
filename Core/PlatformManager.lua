@@ -48,7 +48,7 @@ local function Lerp(a, b, t)
 end
 
 function PM.New(rng)
-  return { active = {}, free = {}, rng = rng or math.random, lastX = 0, lastY = 0, spawned = 0,
+  return { active = {}, free = {}, rng = rng or math.random, lastX = 0, lastY = 0, spawned = 0, path = 0, lead = 0,
     pattern = "scatter", left = 0, dir = 1 }
 end
 
@@ -105,7 +105,9 @@ local function Release(pm, i)
   pm.free[#pm.free + 1] = target
 end
 
-function PM.Reset(pm, startX, firstY)
+-- goal: story mode, the path ends at its goal-th target (nil: endless).
+-- lead: extra height (px) the difficulty counts from (nil: 0).
+function PM.Reset(pm, startX, firstY, goal, lead)
   local active = pm.active
   for i = #active, 1, -1 do
     Release(pm, i)
@@ -114,6 +116,10 @@ function PM.Reset(pm, startX, firstY)
   pm.lastY = nil
   pm.firstY = firstY
   pm.spawned = 0
+  pm.path = 0              -- targets of the main path so far (forks not counted)
+  pm.goal = goal
+  pm.goalY = nil           -- set when the goal is spawned
+  pm.lead = lead or 0
   pm.pattern = "scatter"
   pm.left = 0
   pm.dir = 1
@@ -179,6 +185,8 @@ local function NewTarget(pm, x, y, scale, swayAmp)
   target.state = "idle"
   target.t = 0
   target.fork = false
+  target.goal = false
+  target.path = pm.path
   pm.spawned = pm.spawned + 1
   target.index = pm.spawned
   pm.active[#pm.active + 1] = target
@@ -197,7 +205,7 @@ function PM.Spawn(pm)
     d = 0
     y = pm.firstY
   else
-    d = PM.Difficulty(pm.lastY - C.GROUND_Y)
+    d = PM.Difficulty(pm.lastY - C.GROUND_Y + pm.lead)
     if pm.left <= 0 then
       PickPattern(pm, d)
     end
@@ -271,13 +279,20 @@ function PM.Spawn(pm)
     x = max(lo, min(hi, tx))
   end
 
-  local target = NewTarget(pm, x, y, scale, swayAmp)
+  pm.path = pm.path + 1
+  local isGoal = pm.path == pm.goal
+  local target = NewTarget(pm, x, y, scale, isGoal and 0 or swayAmp)
+  if isGoal then
+    target.goal = true
+    target.w, target.h = C.GOAL_W, C.GOAL_H
+    pm.goalY = y
+  end
   pm.lastX = x
   pm.lastY = y
   pm.nextGapMin = pattern == "wide" and C.WIDE_NEXT_GAP_MIN or 0
 
   -- optional fork: another target at about the same height, a bit to the side
-  if pattern and pattern ~= "wide" and rng() < C.TARGET_FORK_CHANCE then
+  if pattern and pattern ~= "wide" and not isGoal and rng() < C.TARGET_FORK_CHANCE then
     local side = (x < W * 0.5) and 1 or -1
     local fx = x + side * (120 + rng() * 100)
     local fy = y + (rng() * 2 - 1) * 25
@@ -291,11 +306,11 @@ function PM.Spawn(pm)
   return target
 end
 
--- Spawns targets up to SPAWN_AHEAD above the visible top.
+-- Spawns targets up to SPAWN_AHEAD above the visible top, or up to the goal.
 function PM.Fill(pm, camY)
   local limit = camY + C.FIELD_H + C.SPAWN_AHEAD
   local guard = 0
-  while (not pm.lastY or pm.lastY < limit) and guard < 64 do
+  while (not pm.lastY or pm.lastY < limit) and pm.path ~= pm.goal and guard < 64 do
     PM.Spawn(pm)
     guard = guard + 1
   end

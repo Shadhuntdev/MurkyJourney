@@ -2,14 +2,17 @@
   MurkyJourney - UI/Menu.lua
 
   Overlays drawn on top of the play field, with the current skin:
-    - Main menu: Murky, how to play, your record, New Game / Continue /
-      High Scores / Options, and your place in the guild and friends lists.
+    - Main menu: Murky, how to play, Story / Arcade (with your progress and
+      your record), Continue / High Scores / Options, and your place in the
+      guild and friends lists.
       Continue resumes the paused run and is dimmed when there is none.
     - Scoreboard: three tabs, Personal (your 10 best games), Guild and Friends
       (the best game of each player who runs MurkyJourney, yours included).
     - Options: the skin, and sharing with the guild and with friends.
     - Pause screen: shown after the window was hidden or combat started.
-    - Results screen: score, height, targets, whelps, record, Restart / Main Menu.
+    - Results screen: score, height, targets, whelps, record, Restart / Main Menu;
+      in story mode, how far the goal was, Retry / Map.
+  The other story screens are in UI/StoryScreens.lua.
 
   Animations of the overlays are driven by Menu:Update(), called from the
   addon's single OnUpdate (no extra OnUpdate scripts).
@@ -68,13 +71,16 @@ local function Card(parent, title)
   return card
 end
 
+Menu.Overlay, Menu.Card = Overlay, Card     -- also for UI/StoryScreens.lua
+
 -- columns of the scoreboard rows: { x, width, justify } for each of the five cells
 local COLS = {
   me = { { 48, 90, "RIGHT" }, { 146, 70, "RIGHT" }, { 232, 136, "LEFT" }, { 372, 56, "RIGHT" }, { 432, 84, "RIGHT" } },
   social = { { 44, 116, "LEFT" }, { 164, 78, "RIGHT" }, { 246, 60, "RIGHT" }, { 312, 120, "LEFT" }, { 436, 80, "RIGHT" } },
 }
 
--- game: controller with StartGame(), Resume(), ShowMainMenu(), ShowHighScores(), ShowOptions(),
+-- game: controller with StartGame(chapter), Resume(), OnRestartClicked(), ShowMainMenu(), ShowStory(),
+-- ShowStoryIntro(), CloseStoryIntro(), ShowHighScores(), ShowOptions(),
 -- SetSkin(id), SetSharing(scope, on).
 function Menu.Create(field, game)
   local self = setmetatable({}, Menu)
@@ -106,15 +112,22 @@ function Menu.Create(field, game)
   howto:SetSpacing(5)
   howto:SetText(L.HOWTO)
 
-  local record = Widgets.Text(start, 13, "gold")
-  record:SetPoint("TOP", howto, "BOTTOM", 0, -12)
+  -- the two modes side by side, each with your progress under it
+  local story = Widgets.Button(start, L.STORY, 253, 42, function() game:ShowStory() end, 19, "primary")
+  story:SetPoint("TOPRIGHT", start, "TOP", -7, -294)
+  self.storyButton = story
+  local storyLine = Widgets.Text(start, 12, "gold")
+  storyLine:SetPoint("TOP", story, "BOTTOM", 0, -5)
+  self.startStory = storyLine
+  local arcade = Widgets.Button(start, L.ARCADE, 253, 42, function() game:StartGame() end, 19, "primary")
+  arcade:SetPoint("TOPLEFT", start, "TOP", 7, -294)
+  self.arcadeButton = arcade
+  local record = Widgets.Text(start, 12, "gold")
+  record:SetPoint("TOP", arcade, "BOTTOM", 0, -5)
   self.startRecord = record
 
-  local newGame = Widgets.Button(start, L.NEW_GAME, 240, 42, function() game:StartGame() end, 19, "primary")
-  newGame:SetPoint("TOP", 0, -316)
-  self.newGameButton = newGame
   local continue = Widgets.Button(start, L.CONTINUE, 240, 34, function() game:Resume() end, 16)
-  continue:SetPoint("TOP", newGame, "BOTTOM", 0, -9)
+  continue:SetPoint("TOP", 0, -382)
   self.continueButton = continue
   local scores = Widgets.Button(start, L.HIGH_SCORES, 240, 34, function() game:ShowHighScores() end, 16)
   scores:SetPoint("TOP", continue, "BOTTOM", 0, -9)
@@ -126,14 +139,6 @@ function Menu.Create(field, game)
   local options = Widgets.Button(start, L.OPTIONS, 240, 34, function() game:ShowOptions() end, 16)
   options:SetPoint("TOP", share, "BOTTOM", 0, -9)
   self.optionsButton = options
-
-  -- test mode switch, in a corner so the menu keeps its layout
-  local test = Widgets.Button(start, "", 130, 24, function()   -- 130: clear of the zone name above
-    game:SetTestMode(not game.db.testMode)
-  end, 11)
-  test:SetPoint("TOPLEFT", 10, -10)
-  test.tooltip = L.TEST_MODE_TIP
-  self.testModeButton = test
 
   local ranks = Widgets.Text(start, 12, "gold")
   ranks:SetPoint("TOP", options, "BOTTOM", 0, -16)
@@ -292,7 +297,7 @@ function Menu.Create(field, game)
 
   local resume = Widgets.Button(pause, L.RESUME, 190, 40, function() game:Resume() end, 18, "primary")
   resume:SetPoint("CENTER", 0, -20)
-  local pRestart = Widgets.Button(pause, L.RESTART, 190, 34, function() game:StartGame() end, 15)
+  local pRestart = Widgets.Button(pause, L.RESTART, 190, 34, function() game:OnRestartClicked() end, 15)
   pRestart:SetPoint("TOP", resume, "BOTTOM", 0, -12)
   local pMenu = Widgets.Button(pause, L.MAIN_MENU, 190, 34, function() game:ShowMainMenu() end, 15)
   pMenu:SetPoint("TOP", pRestart, "BOTTOM", 0, -10)
@@ -333,10 +338,15 @@ function Menu.Create(field, game)
   rBest:SetPoint("TOP", rLines, "BOTTOM", 0, -18)
   self.resultBest = rBest
 
-  local rRestart = Widgets.Button(results, L.RESTART, 160, 40, function() game:StartGame() end, 18, "primary")
+  local rRestart = Widgets.Button(results, L.RESTART, 160, 40, function() game:OnRestartClicked() end, 18, "primary")
   rRestart:SetPoint("BOTTOMRIGHT", results, "BOTTOM", -8, 16)
-  local rMenu = Widgets.Button(results, L.MAIN_MENU, 160, 40, function() game:ShowMainMenu() end, 18)
+  local rMenu = Widgets.Button(results, L.MAIN_MENU, 160, 40, function()
+    if self.resultStory then game:ShowStory() else game:ShowMainMenu() end
+  end, 18)
   rMenu:SetPoint("BOTTOMLEFT", results, "BOTTOM", 8, 16)
+  self.resultRestart, self.resultBack = rRestart, rMenu
+
+  self.story = MJ.StoryScreens.Create(field, game)
 
   -- a skin change redraws what is open
   Skins.Register(function()
@@ -359,15 +369,18 @@ function Menu:HideAll()
   self.options:Hide()
   self.pause:Hide()
   self.results:Hide()
+  self.story:HideAll()
 end
 
 -- canContinue: a run is paused and Continue can resume it.
 function Menu:ShowStart(best, canContinue)
   self:HideAll()
   self.startRecord:SetText(RecordText(best))
+  local save = self.game.db.story
+  self.startStory:SetText(MJ.Story.IsFinished(save) and L.STORY_FINISHED
+    or L.CHAPTER_OF:format(MJ.Story.Open(save), MJ.Story.COUNT))
   self.startRanks:SetText(Boards.RankLine())
   self.continueButton:SetEnabled(canContinue and true or false)
-  self:RefreshTestMode()
   self.start:Show()
 end
 
@@ -502,20 +515,36 @@ function Menu:RefreshOptions()
   self.scaleUp:SetEnabled(scale < MJ.Game.SCALE_MAX - 0.001)
 end
 
-function Menu:RefreshTestMode()
-  local on = self.game.db.testMode
-  self.testModeButton:SetLabel(L.TEST_MODE .. ": " .. (on and L.SWITCH_ON or L.SWITCH_OFF))
-  self.testModeButton:SetVariant(on and "primary" or "secondary")
-end
-
 function Menu:ShowPause()
   self:HideAll()
   self.pause:Show()
 end
 
+-- The results screen's buttons: Restart / Main Menu, or Retry / Map in story mode.
+function Menu:SetResultMode(story)
+  self.resultStory = story
+  self.resultRestart:SetLabel(story and L.RETRY or L.RESTART)
+  self.resultBack:SetLabel(story and L.MAP or L.MAIN_MENU)
+end
+
+-- Story mode: Murky fell. goal: targets of the chapter's path.
+function Menu:ShowStoryFail(results, chapter, goal)
+  self:HideAll()
+  self:SetResultMode(true)
+  self.resultTitle:SetText(L.GAME_OVER)
+  Widgets.SetRole(self.resultTitle, "title")
+  self.resultArt:SetTexture(API.Asset("murky_fall"))
+  self.resultScore:SetText(HUD.FormatNumber(results.score))
+  local text = chapter == MJ.Story.COUNT and L.STORY_FAIL_CAGE or L.STORY_FAIL
+  self.resultLines:SetText(text:format(goal - results.progress))
+  self.resultBest:SetText(L.STORY_FAIL_HINT)
+  self.results:Show()
+end
+
 -- rank: place in the High Scores list, or nil.
 function Menu:ShowResults(results, isNewRecord, best, rank)
   self:HideAll()
+  self:SetResultMode(false)
   self.resultTitle:SetText(isNewRecord and L.NEW_RECORD or L.GAME_OVER)
   Widgets.SetRole(self.resultTitle, isNewRecord and "gold" or "title")
   self.resultArt:SetTexture(API.Asset(isNewRecord and "murky_apex" or "murky_fall"))
@@ -534,7 +563,7 @@ end
 
 function Menu:IsAnyShown()
   return self.start:IsShown() or self.highScores:IsShown() or self.options:IsShown()
-    or self.pause:IsShown() or self.results:IsShown()
+    or self.pause:IsShown() or self.results:IsShown() or self.story:IsAnyShown()
 end
 
 function Menu:Update(elapsed)

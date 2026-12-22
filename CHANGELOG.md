@@ -7,6 +7,22 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.5.0-beta] - 2026-12-22
+
+### Added
+- **Story mode:** climb the ten zones, one per chapter, to rescue Murky's friend Pepe from Onyxia's Lair. A chapter ends at one of Pepe's feathers, 200 targets up; the last one, at his cage. It is a bit harder than Arcade. It has an introduction, a map of the chapters (replay any you have opened), your best score in each chapter and an ending. Falling only repeats the chapter. The story does not count for the record, the High Scores or the guild and friends lists.
+- Finishing the story brings Pepe along: he rides on Murky's head in Arcade.
+- The addon's version, beside the Main Menu button.
+- **Onyxia's Lair**, the last zone of both routes, 450 targets up in Arcade.
+
+### Changed
+- The main menu has two buttons, **Story** and **Arcade** (the game as it was), instead of New Game, each with your progress under it.
+- The test mode switch moved from the main menu to a check button in the game's own options (Options → AddOns → Murky's Journey).
+- Test mode also applies to the story: chapters of 10 targets, all of them open, and no progress saved.
+
+### Known issues
+- Versions up to 0.4.4-beta don't know Onyxia's Lair: guildmates and friends who haven't updated won't see a best game that reached it.
+
 ## [0.4.4-beta] - 2026-12-21
 
 ### Fixed

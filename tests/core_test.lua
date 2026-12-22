@@ -18,7 +18,7 @@ end
 
 for _, f in ipairs({ "Core/Config.lua", "Core/Physics.lua", "Core/Collision.lua", "Core/Camera.lua",
   "Core/PlatformManager.lua", "Core/WhelpManager.lua", "Core/ScoreManager.lua", "Core/Leaderboard.lua", "Core/Engine.lua",
-  "Core/Flight.lua" }) do
+  "Core/Story.lua", "Core/Flight.lua" }) do
   load(f)
 end
 
@@ -550,6 +550,116 @@ do
   check(e:GetZoneIndex(9) == 3, "test mode: a new zone every TEST_ZONE_TARGETS targets")
   e.testMode = nil
   check(#MJ.Config.ZONE_ROUTES.Alliance == #MJ.Config.ZONE_ROUTES.Horde, "both routes have the same length")
+end
+
+-- 13b. Story mode: a chapter is a path of STORY_TARGETS targets that ends at its goal ---------------
+do
+  local PM, Story = MJ.PlatformManager, MJ.Story
+  check(Story.COUNT == 10 and C.ZONE_ROUTES.Alliance[10] == "onyxia" and C.ZONE_ROUTES.Horde[10] == "onyxia",
+    "ten chapters, the last one in Onyxia's Lair")
+
+  -- the generated path: goal-th target is the goal, alone at the top, and nothing after it
+  for _, chapter in ipairs({ 1, 10 }) do
+    local pm = PM.New(MakeRng(chapter))
+    PM.Reset(pm, C.FIELD_W / 2, 150, C.STORY_TARGETS, chapter * C.STORY_LEAD)
+    local goals, last, top, reach = 0, nil, 0, true
+    local prev
+    for cam = 0, 60000, 200 do
+      PM.Fill(pm, cam)
+      for _, t in ipairs(pm.active) do
+        if t.y > top then
+          top = t.y
+          if t.goal then goals = goals + 1; last = t end
+        end
+      end
+      if pm.path == C.STORY_TARGETS and not prev then prev = #pm.active end
+      if #pm.active > 5000 then reach = false break end
+    end
+    check(reach and goals == 1 and last.y == top and last.path == C.STORY_TARGETS and pm.path == C.STORY_TARGETS,
+      "chapter " .. chapter .. ": the path ends at its only goal")
+    check(last.swayAmp == 0 and not last.fork and last.w == C.GOAL_W, "chapter " .. chapter .. ": the goal stands still")
+    check(#pm.active == prev, "chapter " .. chapter .. ": nothing is spawned after the goal")
+  end
+
+  -- a chapter starts harder than its zone in Arcade, and the difficulty never passes the maximum
+  local harder = true
+  do
+    local e = MJ.Engine.New(MakeRng(3))
+    e:Start()
+    local arcade, zone = {}, 1
+    arcade[1] = 0
+    while e.state == "playing" and zone < 9 and e.time < 900 do
+      e:Update(1 / 60, BotTarget(e))
+      if e.progress >= zone * C.ZONE_TARGETS then
+        zone = zone + 1
+        arcade[zone] = e:GetDifficulty()
+      end
+    end
+    check(zone == 9, "the bot reached Arcade's ninth zone")
+    for i = 1, zone do
+      if PM.Difficulty(i * C.STORY_LEAD) <= arcade[i] then harder = false end
+    end
+  end
+  check(harder, "every chapter starts harder than its zone in Arcade")
+  check(PM.Difficulty(10 * C.STORY_LEAD) == 1, "the last chapter is played at the maximum")
+
+  -- a bot completes the first and the last chapter; the rest of the state follows the chapter
+  for _, chapter in ipairs({ 1, 10 }) do
+    local e = MJ.Engine.New(MakeRng(20 + chapter))
+    local done
+    e.listener = function(event, a) if event == "chapter" then done = a end end
+    e:Start(chapter)
+    check(e:GetZoneIndex(10) == chapter, "chapter " .. chapter .. " is played in its zone")
+    Run(e, 600, 60, true)
+    check(e.state == "won" and done and done.progress == C.STORY_TARGETS and done.score > 0,
+      "the bot completes chapter " .. chapter .. " (" .. e.state .. ", " .. e.progress .. ")")
+    check(e:GetZoneIndex(10) == chapter, "the zone does not change with the targets hit")
+    local y, t = e.murky.y, e.time
+    for _ = 1, 60 do e:Update(1 / 60, 10) end
+    check(e.murky.y == y and e.time == t, "nothing moves after the goal")
+    e:Start()
+    check(e.chapter == nil and e.goal == nil and e.lead == 0 and e.targets.goal == nil and e.progress == 0,
+      "Arcade after a chapter is endless again")
+  end
+
+  -- test mode: short chapters. Falling reports how far the goal was.
+  local e = MJ.Engine.New(MakeRng(5))
+  e.testMode = true
+  e:Start(3)
+  check(e.goal == C.TEST_ZONE_TARGETS, "test mode: 10 targets per chapter")
+  Run(e, 120, 60, true)           -- (the bot clicks every frame: it flies up to the goal)
+  check(e.state == "won" and e.progress == C.TEST_ZONE_TARGETS, "test mode: clicks in mid-air don't fly past the goal")
+  e.testMode = nil
+  e:Start(2)
+  while e.progress < 5 and e.state == "playing" do e:Update(1 / 60, BotTarget(e)) end
+  Run(e, 60, 60, false, 0)
+  check(e.state == "gameover" and e.results.progress >= 5 and e.results.progress < C.STORY_TARGETS,
+    "falling keeps how far Murky got")
+
+  -- whelps above the goal don't carry Murky away from it
+  e.testMode = true
+  e:Start(1)
+  e.testMode = nil
+  while e.state == "playing" and not (e.targets.goalY and e.murky.y > e.targets.goalY) and e.time < 120 do
+    e:Update(1 / 60, BotTarget(e))
+  end
+  check(e.state == "playing", "Murky gets above the goal")
+  local score, whelps = e.score.score, e.score.whelps
+  local w = MJ.WhelpManager.Spawn(e.whelps, e.camera.y, 1)
+  w.x, w.baseY, w.w, w.h = e.murky.x, e.murky.y, 60, 60
+  e:Step(C.STEP, e.murky.x)
+  check(e.state == "playing" and MJ.Collision.BodyHits(e.murky, w), "(the whelp is on Murky)")
+  check(e.score.whelps == whelps and e.score.score == score, "a whelp above the goal does nothing")
+
+  -- progress
+  local save = { done = 0, best = {}, seen = false }
+  check(Story.Open(save) == 1 and Story.Open(save, true) == 10 and not Story.IsFinished(save), "only chapter 1 is open at first")
+  check(Story.Complete(save, 1, 500) and save.done == 1 and save.best[1] == 500 and Story.Open(save) == 2, "a chapter opens the next")
+  check(not Story.Complete(save, 1, 300) and save.best[1] == 500 and save.done == 1, "a worse replay changes nothing")
+  save.done = 9
+  check(Story.Complete(save, 10, 1) and Story.IsFinished(save) and Story.Open(save) == 10, "the tenth chapter finishes the story")
+  Story.Complete(save, 2, 1)
+  check(save.done == 10, "a replay never loses progress")
 end
 
 -- 14. High Scores: sorted, ties below the older game, only the top 10 -----------------

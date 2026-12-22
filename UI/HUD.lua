@@ -2,7 +2,8 @@
   MurkyJourney - UI/HUD.lua
 
   Score bar under the title band: Score, Height, Targets, Whelps and Best,
-  each in a slot drawn with the current skin.
+  each in a slot drawn with the current skin. In story mode Targets shows how
+  far along the path to the goal Murky is, and the last slot shows the chapter.
   Values are only re-formatted when they change, to avoid creating strings
   every frame.
 ]]
@@ -18,6 +19,7 @@ local HUD = {}
 HUD.__index = HUD
 MJ.HUD = HUD
 
+local CHAPTER_FMT = "%d/" .. MJ.Story.COUNT
 local FIELDS = { "score", "height", "targets", "whelps", "best" }
 
 local function FormatNumber(n)
@@ -114,11 +116,27 @@ function HUD:Set(key, number, fmt)
   end
 end
 
+-- Arcade (goal nil) or story mode: labels and formats.
+function HUD:SetGoal(goal)
+  self.goal = goal
+  self.goalFmt = goal and "%d/" .. goal or nil
+  self.labels.best:SetText(goal and L.CHAPTER or L.BEST)
+  self.cache.targets, self.cache.best = nil, nil
+end
+
 function HUD:Update(engine, best)
   local sm = engine.score
+  if self.goal ~= engine.goal then
+    self:SetGoal(engine.goal)
+  end
   self:Set("score", sm.score)
   self:Set("height", SM.ToYards(sm.maxHeight), L.YARDS)
-  self:Set("targets", sm.targets)
   self:Set("whelps", sm.whelps)
-  self:Set("best", math.max(best.score or 0, sm.score))
+  if self.goal then
+    self:Set("targets", engine.progress, self.goalFmt)
+    self:Set("best", engine.chapter, CHAPTER_FMT)
+  else
+    self:Set("targets", sm.targets)
+    self:Set("best", math.max(best.score or 0, sm.score))
+  end
 end
