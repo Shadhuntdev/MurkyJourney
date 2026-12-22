@@ -9,8 +9,8 @@
     sky     the whole background, seen during the climb
     far     the far trees / silhouettes (parallax), only near the ground
     ground  the ground where Murky starts
-  Winterspring uses the winter scenery (bg_sky, trees_far, ground) with snow;
-  an unknown id falls back to it too.
+  Winterspring is drawn by day with a blizzard (snow blown by the wind); an
+  unknown id falls back to the old night winter scenery (bg_sky, trees_far, ground).
 ]]
 local _, MJ = ...
 local C = MJ.Config
@@ -39,7 +39,8 @@ local DEFS = {
   ungoro = Drawn("ungoro", false),
   burningsteppes = Drawn("burningsteppes", false),
   plaguelands = Drawn("plaguelands", false),
-  winterspring = WINTER,
+  winterspring = { sky = "winterspring_sky", far = "winterspring_far", ground = "winterspring_ground",
+    snow = true, wind = true },
 }
 
 local cache = {}
@@ -58,6 +59,7 @@ function Zones.Get(id)
     far = API.Asset(def.far),
     ground = API.Asset(def.ground),
     snow = def.snow,
+    wind = def.wind,
   }
   return cache[id]
 end

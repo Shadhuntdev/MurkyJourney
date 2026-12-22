@@ -31,7 +31,9 @@ local sin, floor, random, exp = math.sin, math.floor, math.random, math.exp
 local TARGET_POOL = 32
 local WHELP_POOL = C.WHELP_MAX_ACTIVE + 2
 local POPUP_POOL = 10
-local SNOW_COUNT = 42
+local SNOW_COUNT = 64
+local WIND = 70          -- px/s sideways for the nearest flakes in a blizzard (zone.wind)
+local GUST = 1.7         -- and they fall this much faster
 local GROUND_H = 145         -- on-screen height of the ground / tree strips
 local POPUP_TIME = 0.9
 
@@ -313,10 +315,16 @@ function Renderer:DrawSnow(elapsed, camY)
   end
   local layer = self.layer
   local t = self.time
+  local blizzard = self.zone and self.zone.wind
+  local wind, fall = blizzard and WIND or 0, blizzard and GUST or 1
   for i = 1, #self.snow do
     local s = self.snow[i]
     -- falls by itself and moves down with the camera (parallax by depth)
-    local y = s.y - s.speed * elapsed - dCam * s.depth * 0.6
+    local y = s.y - s.speed * fall * elapsed - dCam * s.depth * 0.6
+    if wind > 0 then
+      s.x = s.x + wind * s.depth * elapsed
+      if s.x > W + 10 then s.x = s.x - W - 20 end
+    end
     if y < -10 then
       y = y + H
       s.x = random() * W

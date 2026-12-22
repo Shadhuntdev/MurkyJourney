@@ -536,6 +536,9 @@ do
   engine.score.targets = (index - 1) * MJ.Config.ZONE_TARGETS
   for _ = 1, 60 * 4 do r:UpdateZone(engine, 1 / 60) end
   check(r.zone.id == "winterspring" and r.snowAlpha == 1, "snow fades in in Winterspring")
+  r.snow[1].x = 100
+  r:DrawSnow(0.1, r.lastCamY)
+  check(r.zone.sky:find("winterspring_sky", 1, true) and r.snow[1].x > 100, "Winterspring by day, its snow blown by the wind")
   engine.score.targets = 10000
   r:UpdateZone(engine, 1 / 60)
   check(r.zoneIndex == #r.route, "the last zone stays until the end")
@@ -724,6 +727,15 @@ do
     "the guild tab lists the records")
   check(menu.sheetHead._text == "<Los Pantanosos>", "the guild's name heads the list")
   check(MJ.HUD.FormatNumber(1234567890123456) == "1,234,567,890,123,456", "big scores are written in full")
+  check(MJ.HUD.FormatShort(99999) == "99,999" and MJ.HUD.FormatShort(100000) == "100K" and MJ.HUD.FormatShort(999999) == "1.00M" and MJ.HUD.FormatShort(4567890) == "4.57M" and MJ.HUD.FormatShort(330766987500) == "331B" and MJ.HUD.FormatShort(3971440) == "3.97M", "slots abbreviate big numbers")
+  do  -- a long value shrinks to fit beside its label, a short one keeps the full size
+    local hud = Game.hud
+    hud:Set("height", 123456, "%d yd")
+    local v = hud.values.height
+    check(v._fontSize < 14 and hud.labels.height:GetStringWidth() + v:GetStringWidth() + 27 <= hud.cell, "a long height fits its slot")
+    hud:Set("height", 5, "%d yd")
+    check(v._fontSize == 14, "a short height keeps the full size")
+  end
   check(Game.sidebar.rows[1].name._text == "Ramalt", "the sidebar's guild tab too")
 
   -- who left the guild is no longer shown; a roster with gaps (only those online) hides nobody
@@ -1233,6 +1245,37 @@ check(MurkyJourneyDB == saved and MurkyJourneyDB.best.score == record, "record k
 check(#MurkyJourneyDB.scores == 1 and MurkyJourneyDB.scores[1].score == record, "High Scores kept after /reload")
 SlashCmdList.MURKYJOURNEY("")
 check(MJ.Game.menu.startRecord._text and MJ.Game.menu.startRecord._text:find("Record"), "start screen shows the record")
+
+do  -- a /reload in the air: the bar goes on where it was
+  local db = MurkyJourneyDB
+  local total = db.flight.routes["Stormwind>Ironforge"]
+  taxi.nodes = { { "Stormwind, Elwynn", "CURRENT" }, { "Ironforge, Dun Morogh", "REACHABLE" } }
+  TakeTaxiNode(2)
+  taxi.on = true
+  FireEvent("PLAYER_CONTROL_LOST")
+  check(db.flight.active == MJ.Game.flight and db.flight.active.to == "Ironforge", "the flight in progress is saved")
+  db.flight.active.at = db.flight.active.at - 31           -- 31 s in the air (API.Now is os.time here)
+  -- the takeoff checks of earlier loads (hooks left on the mock TakeTaxiNode) must not run after the reload
+  for i = #timers, 1, -1 do timers[i] = nil end
+  created = { frames = 0, textures = 0, fontstrings = 0 }
+  _G.MurkyJourneyFrame = nil
+  MJ = LoadAddon(120107)
+  FireEvent("PLAYER_ENTERING_WORLD")
+  local bar = MJ.Game.flightBar
+  local eta = bar.eta._text
+  check(MJ.Game.flight and bar.route._text == MJ.L.FLIGHT_ROUTE:format("Stormwind", "Ironforge")
+    and (eta == MJ.L.FLIGHT_ETA:format(MJ.Flight.Clock(total - 31)) or eta == MJ.L.FLIGHT_ETA:format(MJ.Flight.Clock(total - 32))),
+    "after the reload the bar keeps the route and the time left (" .. tostring(eta) .. ")")
+  check(bar.fill._w < bar.barW * 0.6, "and is not shown full")
+  Advance(total - 31)
+  taxi.on = false
+  FireEvent("PLAYER_CONTROL_GAINED")
+  check(db.flight.active == nil and db.flight.routes["Stormwind>Ironforge"] == total, "landing clears it and keeps the time")
+  db.flight.active = { at = 0, from = "Stormwind" }
+  FireEvent("PLAYER_ENTERING_WORLD")
+  check(db.flight.active == nil and MJ.Game.flight == nil, "a saved flight is dropped when we log in on the ground")
+  MJ.Game:ShowMainMenu()
+end
 
 SlashCmdList.MURKYJOURNEY("resetrecord")
 check(MurkyJourneyDB.best.score == 0 and #MurkyJourneyDB.scores == 0, "resetrecord clears the record and the High Scores")

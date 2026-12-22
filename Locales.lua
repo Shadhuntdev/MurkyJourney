@@ -79,6 +79,7 @@ L.TAB_FRIENDS = "Friends"
 L.TAB_ME_SHORT = "Me"
 L.TAB_GUILD_SHORT = "Guild"
 L.TAB_FRIENDS_SHORT = "Friends"
+L.NUMBER_SUFFIXES = { "K", "M", "B", "T", "Qa", "Qi" }
 L.YOU_TAG = "(you)"
 L.PLAYER = "Player"
 L.GAMES_PLAYED = "Games played: %d"

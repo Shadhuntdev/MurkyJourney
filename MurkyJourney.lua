@@ -60,6 +60,7 @@ local defaults = {
     autoOpen = true,       -- open the game on takeoff (Options > AddOns)
     routes = {},           -- "From>To" -> seconds (Core/Flight.lua)
     pace = {},             -- flight map id -> seconds per map unit of route length (Core/Flight.lua)
+    -- active: the flight in progress (Game.flight), so a /reload in the air picks it up again
   },
 }
 
@@ -302,6 +303,9 @@ end
 -- Takeoff or landing, whichever happened. onTime: the landing event fired just now.
 function Game:CheckTaxi(onTime)
   local on = API.OnTaxi()
+  if not on and not self.flight then
+    self.db.flight.active = nil     -- landed while the addon wasn't looking (logout, crash)
+  end
   if on and not self.flight then
     self:OnTakeoff()
   elseif not on and self.flight then
@@ -314,6 +318,9 @@ function Game:OnTakeoff()
   local pick = self.picked
   self.picked = nil
   if not (pick and now - pick.at < 30) then
+    if self:ResumeFlight(now) then
+      return
+    end
     pick = {}
   end
   local key = MJ.Flight.Key(pick.from, pick.to)
@@ -325,15 +332,40 @@ function Game:OnTakeoff()
     stops = pick.stops, fractions = MJ.Flight.Fractions(pick.path or pick.points),
     map = pick.map, path = pick.path,                   -- to estimate a new route's progress (UI/FlightBar.lua)
     bar = self.db.flight.autoOpen and true or false,
+    at = API.Now(),                                     -- takeoff in clock time, to resume after a /reload
   }
   self:SetPace(flight)
+  self:ShowFlight(flight, 0)
+end
+
+-- The flight in progress becomes this one, saved for a /reload; shows the bar if it opens the game.
+function Game:ShowFlight(flight, elapsed)
   self.flight = flight
+  self.db.flight.active = flight
   if flight.bar then
     self:Build()
     MJ.MainWindow.SetFlightBar(self.window, true)
-    self.flightBar:Start(flight)
+    self.flightBar:Start(flight, elapsed)
     self.window.frame:Show()
   end
+end
+
+-- After a /reload (or a relog) in the air: the saved flight goes on where it was,
+-- its elapsed time from the clock. Every progress field is relative to takeoff, so the
+-- bar and the position-based estimate keep their state. False if none fits.
+-- shortcut: API.Now() counts whole seconds, so the bar may jump up to 1 s; enough for a bar.
+function Game:ResumeFlight(now)
+  local flight = self.db.flight.active
+  local elapsed = type(flight) == "table" and type(flight.at) == "number" and API.Now() - flight.at
+  if not elapsed or elapsed < 0 or elapsed > MJ.Flight.MAX_TIME then
+    self.db.flight.active = nil
+    return false
+  end
+  flight.start, flight.tick = now - elapsed, now
+  flight.readAt = nil                                   -- read the position again right away
+  flight.bar = self.db.flight.autoOpen and true or false
+  self:ShowFlight(flight, elapsed)
+  return true
 end
 
 -- The path's length and, for a route with no learned time but a pace known for
@@ -392,6 +424,7 @@ end
 function Game:OnLanding(record)
   local flight = self.flight
   self.flight = nil
+  self.db.flight.active = nil
   if record then
     local seconds = GetTime() - flight.start
     MJ.Flight.Record(self.db.flight.routes, flight.key, seconds)

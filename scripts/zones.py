@@ -1062,6 +1062,139 @@ def plaguelands_ground():
     return cv
 
 
+# ---------------------------------------------------------------------------
+# Winterspring (ambas, 55-60): de dia, montanas nevadas, el lago Kel'Theril helado
+# con columnas que asoman y pinos nevados. La ventisca son los copos del juego.
+# ---------------------------------------------------------------------------
+
+def peaks_line(peaks, base):
+    """Linea de cumbres: picos (x, altura, ancho) sobre una base, con dientes pequenos."""
+    def f(x):
+        y = base
+        for px, h, w in peaks:
+            d = abs(x - px) / w
+            if d < 1:
+                y = min(y, base - h * (1 - d) ** 1.25)
+        return y + 2.2 * math.sin(x / 5.3) + 1.4 * math.sin(x / 2.1 + 1.0)
+    return f
+
+
+def snow_peaks(cv, peaks, base, lit, shade, foot, depth=90.0):
+    """Montanas nevadas: cara iluminada a la izquierda, sombra azul a la derecha."""
+    line = peaks_line(peaks, base)
+
+    def col(x, y, s):
+        slope = line(x + 1.5) - line(x - 1.5)      # > 0: baja hacia la derecha (cara en sombra)
+        streak = 0.5 + 0.5 * math.sin(x / 6.0 + (y - s) / 14.0) * math.sin(x / 17.0)
+        c = shade if slope > 0.4 else lit
+        if 0 < abs(slope) <= 0.4:
+            c = mix(lit, shade, 0.5)
+        c = mix(c, shade, 0.18 * streak)
+        return mix(c, foot, clamp((y - s) / depth) ** 1.4)
+    fill_below(cv, 0, 512, line, col)
+
+
+def pillar(cv, x, base, h, w, col, light, broken=0.0):
+    top = base - h
+    cv.fill(Poly([(x - w, base), (x + w, base), (x + w * 0.9, top + broken), (x - w * 0.9, top)]), col)
+    cv.fill(Poly([(x - w, base), (x - w * 0.3, base), (x - w * 0.25, top), (x - w * 0.9, top)]), light)
+    cv.fill(Ellipse(x, top + broken * 0.5, w * 1.05, 1.6), (246, 250, 255))   # nieve encima
+
+
+def ice(cv, y0, y1, rnd):
+    """Lago helado: azul palido con reflejos y grietas."""
+    def f(x, y):
+        t = (y - y0) / float(y1 - y0)
+        c = mix((176, 214, 236), (204, 230, 246), t)
+        c = mix(c, (236, 248, 255), 0.35 * max(0, math.sin(x / 23.0 + y / 9.0)) ** 6)
+        return (c, 1.0)
+    cv.field(0, y0, 512, y1, f)
+    for _ in range(18):
+        x, y = rnd.uniform(0, 512), rnd.uniform(y0 + 2, y1 - 2)
+        for _ in range(3):
+            a = rnd.uniform(-0.5, 0.5)
+            l = rnd.uniform(6, 18)
+            x2, y2 = x + math.cos(a) * l, y + math.sin(a) * l * 0.35
+            cv.fill(Capsule(x, y, x2, y2, 0.45), (140, 180, 210), alpha=0.6)
+            x, y = x2, y2
+
+
+WS_PINE, WS_SNOW = (52, 92, 110), (236, 244, 252)
+
+
+def pine_row(cv, rnd, base, h0, h1, col, snow, step=(18, 34)):
+    x = rnd.uniform(-20, 0)
+    while x < 530:
+        ba.pine(cv, x, base, rnd.uniform(h0, h1), rnd.uniform(22, 36), col, snow)
+        x += rnd.uniform(*step)
+
+
+def winterspring_sky():
+    rnd = random.Random(201)
+    cv = Canvas(512, 512, ss=2)
+    sky_gradient(cv, (74, 122, 182), (214, 228, 244), 440, 1.05)
+    sun(cv, 150, 120, 16, (255, 255, 244), (240, 246, 255), 120)
+    for x, y, s in ((380, 70, 26), (90, 200, 18), (300, 230, 22), (470, 300, 16)):
+        cloud(cv, x, y, s, col=(246, 250, 255), shade=(206, 222, 240), alpha=0.9)
+    snow_peaks(cv, [(60, 150, 110), (190, 110, 90), (330, 170, 120), (470, 130, 100)], 420,
+               (232, 240, 250), (170, 194, 226), (214, 226, 242), 120)
+    haze(cv, 340, 430, (236, 242, 250), 0.55)
+    snow_peaks(cv, [(0, 70, 80), (130, 96, 90), (260, 60, 70), (400, 104, 96), (512, 70, 80)], 456,
+               (246, 250, 255), (150, 178, 214), (226, 236, 248), 60)
+    haze(cv, 432, 462, (240, 246, 252), 0.5)
+    # lago Kel'Theril helado, con columnas que asoman, y pinos nevados en la orilla
+    ice(cv, 452, 490, rnd)
+    for x, h, b in ((170, 24, 4), (188, 14, 6), (210, 30, 0), (322, 20, 5), (344, 28, 2)):
+        pillar(cv, x, 474 + rnd.uniform(-2, 3), h, 3.6, (176, 196, 222), (214, 228, 244), b)
+    pine_row(cv, rnd, 500, 26, 46, mix(WS_PINE, (200, 218, 236), 0.45), WS_SNOW)
+    pine_row(cv, rnd, 514, 34, 60, WS_PINE, WS_SNOW, (22, 40))
+    cv.fill(Poly([(0, 506), (512, 506), (512, 512), (0, 512)]), (232, 240, 250))
+    return cv
+
+
+def winterspring_far():
+    rnd = random.Random(203)
+    cv = Canvas(512, 128, ss=2)
+    items, x = [], 0
+    while x < 512:
+        items.append((x, rnd.uniform(46, 98), rnd.uniform(26, 38)))
+        x += rnd.uniform(18, 34)
+    for x, h, w in items:
+        for off in (-512, 0, 512):   # se repite en horizontal sin costuras
+            if -40 < x + off < 552:
+                ba.pine(cv, x + off, 124, h, w, WS_PINE, WS_SNOW)
+    cv.fill(Poly([(0, 118), (512, 118), (512, 128), (0, 128)]), (220, 232, 246))
+    haze(cv, 90, 128, (236, 242, 250), 0.45)
+    return cv
+
+
+def winterspring_ground():
+    rnd = random.Random(205)
+    cv = Canvas(512, 128, ss=2)
+    col = (40, 78, 96)
+    for x, h, w in ((22, 78, 40), (58, 58, 32), (458, 70, 36), (494, 86, 42)):
+        ba.pine(cv, x, surface(x) + 4, h, w, col, WS_SNOW)
+
+    def fill_ground(x, y):
+        s = surface(x)
+        if y < s:
+            return None
+        if y - s < 2.0:
+            return ((255, 255, 255), 1.0)
+        return (mix((252, 254, 255), (186, 208, 232), (y - s) / (128 - s + 1e-6)), 1.0)
+    cv.field(0, 0, 512, 128, fill_ground)
+    # charcas heladas a los lados del claro
+    for x, w in ((130, 34), (382, 30)):
+        y = surface(x) + 18
+        cv.fill(Ellipse(x, y, w, 6), (170, 210, 234))
+        cv.fill(Ellipse(x - w * 0.3, y - 1.5, w * 0.4, 1.2), (236, 248, 255), alpha=0.9)
+    for _ in range(40):
+        x = rnd.uniform(0, 512)
+        y = surface(x) + rnd.uniform(6, 34)
+        cv.fill(Ellipse(x, y, rnd.uniform(6, 16), rnd.uniform(1, 2)), (200, 220, 240), alpha=0.35)
+    return cv
+
+
 ZONES = {
     "elwynn": (elwynn_sky, elwynn_far, elwynn_ground),
     "durotar": (durotar_sky, durotar_far, durotar_ground),
@@ -1073,6 +1206,7 @@ ZONES = {
     "tanaris": (tanaris_sky, tanaris_far, tanaris_ground),
     "ungoro": (ungoro_sky, ungoro_far, ungoro_ground),
     "burningsteppes": (burningsteppes_sky, burningsteppes_far, burningsteppes_ground),
+    "winterspring": (winterspring_sky, winterspring_far, winterspring_ground),
     "plaguelands": (plaguelands_sky, plaguelands_far, plaguelands_ground),
 }
 

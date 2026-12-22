@@ -70,8 +70,8 @@ end
 
 -- columns of the scoreboard rows: { x, width, justify } for each of the five cells
 local COLS = {
-  me = { { 48, 90, "RIGHT" }, { 146, 70, "RIGHT" }, { 232, 150, "LEFT" }, { 386, 60, "RIGHT" }, { 450, 66, "RIGHT" } },
-  social = { { 44, 128, "LEFT" }, { 176, 78, "RIGHT" }, { 260, 60, "RIGHT" }, { 332, 116, "LEFT" }, { 450, 66, "RIGHT" } },
+  me = { { 48, 90, "RIGHT" }, { 146, 70, "RIGHT" }, { 232, 136, "LEFT" }, { 372, 56, "RIGHT" }, { 432, 84, "RIGHT" } },
+  social = { { 44, 116, "LEFT" }, { 164, 78, "RIGHT" }, { 246, 60, "RIGHT" }, { 312, 120, "LEFT" }, { 436, 80, "RIGHT" } },
 }
 
 -- game: controller with StartGame(), Resume(), ShowMainMenu(), ShowHighScores(), ShowOptions(),

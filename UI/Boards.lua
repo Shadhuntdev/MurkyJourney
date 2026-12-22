@@ -76,7 +76,7 @@ function Boards.Visible(rows, count)
 end
 
 -- "48,210" style number.
-Boards.Number = function(n) return HUD.FormatNumber(n or 0) end
+Boards.Number = function(n) return HUD.FormatShort(n or 0) end
 
 -- Our rank in the guild and friends lists, for the main menu ("Guild #4 of 9").
 function Boards.RankLine()

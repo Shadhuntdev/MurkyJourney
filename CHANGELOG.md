@@ -7,6 +7,17 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.3-beta] - 2026-12-21
+
+### Changed
+- Winterspring is now drawn by day: snow-covered mountains, the frozen Lake Kel'Theril with broken columns, snowy pines and a blizzard (more snow, blown sideways by the wind). The old night scenery is kept only as the fallback for an unknown zone.
+
+### Fixed
+- Big numbers no longer spill out of the score bar and the sidebar: from 100,000 up they are shortened to three digits and a suffix (331B). The high scores sheet still shows them in full.
+- A value in the score bar that doesn't fit beside its label (the height, long Spanish labels) gets a smaller font instead of running into the label.
+- The date in the high scores sheet fits on one line: the date column is wider and the zone and targets columns a little narrower.
+- A `/reload` during a flight no longer leaves a full bar that says "In flight": the flight is saved (`flight.active`) and the bar picks it up where it was, with its route, fill and time left.
+
 ## [0.4.2-beta] - 2026-12-21
 
 ### Changed
