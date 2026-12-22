@@ -5,6 +5,8 @@
 
   States: "menu" -> "playing" <-> "paused" -> "gameover" -> "playing" ...
   ("gameover" still takes Update(): Murky walks on the snow after the mouse.)
+  Story mode (Start(chapter)): touching the goal at the end of the path ends
+  the chapter in the state "won", where nothing moves any more.
 
   While playing:
     - A run starts with Murky standing on the snow; it only jumps when
@@ -27,6 +29,7 @@
       "whelp",  whelp, newScore     a whelp was caught (x2)
       "pause" / "resume"
       "gameover", results         results = ScoreManager.Results(...)
+      "chapter", results          story mode: the goal was reached
 ]]
 local _, MJ = ...
 local C = MJ.Config
@@ -54,6 +57,8 @@ function Engine.New(rng)
   e.time = 0
   e.acc = 0
   e.jumpTimer = 0
+  e.lead = 0
+  e.progress = 0
   e:PlaceAtStart()
   return e
 end
@@ -85,7 +90,12 @@ function Engine:PlaceAtStart()
   Camera.Reset(self.camera)
 end
 
-function Engine:Start()
+-- chapter: story mode, the chapter (1..Story.COUNT) to play; nil for Arcade.
+function Engine:Start(chapter)
+  self.chapter = chapter
+  self.goal = chapter and (self.testMode and C.TEST_ZONE_TARGETS or C.STORY_TARGETS) or nil
+  self.lead = chapter and chapter * C.STORY_LEAD or 0
+  self.progress = 0               -- how far along the path the last target hit was
   self.time = 0
   self.acc = 0
   self.jumpTimer = 0
@@ -95,7 +105,7 @@ function Engine:Start()
 
   SM.Reset(self.score)
   local firstY = self:GroundCenter() + Physics.ApexHeight(C.GROUND_HOP_V) * 0.72
-  PM.Reset(self.targets, m.x, firstY)
+  PM.Reset(self.targets, m.x, firstY, self.goal, self.lead)
   PM.Fill(self.targets, self.camera.y)
   BM.Reset(self.whelps)
 
@@ -104,7 +114,8 @@ function Engine:Start()
 end
 
 -- Player click: jump from the snow (only before the first target). In test
--- mode (self.testMode) a click in mid-air bounces like a target, with no points.
+-- mode (self.testMode) a click in mid-air bounces like a target, with no points,
+-- but not above the goal of a story chapter: Murky would fly past it.
 function Engine:Jump()
   if self.state ~= "playing" or self.falling then
     return false
@@ -113,7 +124,7 @@ function Engine:Jump()
   if self.onGround and self.score.targets == 0 then
     self.onGround = false
     Physics.Impulse(m, C.GROUND_HOP_V)
-  elseif self.testMode and not self.onGround then
+  elseif self.testMode and not self.onGround and m.y < (self.targets.goalY or math.huge) then
     Physics.Impulse(m, self:BounceSpeed(m.y, m.y))
   else
     return false
@@ -146,6 +157,7 @@ end
 -- Back to the title screen.
 function Engine:Stop()
   self.state = "menu"
+  self.chapter, self.goal, self.lead = nil, nil, 0
   PM.Reset(self.targets, C.FIELD_W * 0.5, 0)
   BM.Reset(self.whelps)
   self:PlaceAtStart()
@@ -226,7 +238,7 @@ function Engine:Step(dt)
   end
 
   -- 3. World: target sway/animations, whelps
-  local difficulty = PM.Difficulty(m.y - ground)
+  local difficulty = PM.Difficulty(m.y - ground + self.lead)
   PM.Update(self.targets, dt, self.time, self.camera.y)
   BM.Update(self.whelps, dt, self.camera.y, sm.targets >= C.WHELP_MIN_TARGETS, difficulty)
 
@@ -241,8 +253,14 @@ function Engine:Step(dt)
       Physics.Impulse(m, self:BounceSpeed(m.y, b.y + C.SIBLING_DY))
       self.jumpTimer = C.JUMP_ANIM_TIME
       self.lastTargetY = b.y
+      if b.path > self.progress then self.progress = b.path end
       local points = SM.AddTarget(sm)
       self:Emit("target", b, points)
+      if b.goal then
+        SM.UpdateHeight(sm, m.y - ground)
+        self:Finish("won", "chapter")
+        return
+      end
       break
     end
   end
@@ -250,7 +268,8 @@ function Engine:Step(dt)
   local whelps = self.whelps.active
   for i = 1, #whelps do
     local b = whelps[i]
-    if b.state == "fly" and Collision.BodyHits(m, b) then
+    -- (none above a chapter's goal: with no targets left, two in a row would carry Murky away from it)
+    if b.state == "fly" and m.y < (self.targets.goalY or math.huge) and Collision.BodyHits(m, b) then
       b.state = "hit"
       b.t = 0
       Physics.Impulse(m, self:BounceSpeed(m.y, m.y))
@@ -359,13 +378,18 @@ function Engine:StepGround(dt)
   m.y, m.vy = self:GroundCenter(), 0
 end
 
-function Engine:GameOver(reason)
-  self.state = "gameover"
+function Engine:Finish(state, event, reason)
+  self.state = state
   self.falling = false
   self.acc = 0
   self.results = SM.Results(self.score)
   self.results.reason = reason
-  self:Emit("gameover", self.results)
+  self.results.progress = self.progress
+  self:Emit(event, self.results)
+end
+
+function Engine:GameOver(reason)
+  self:Finish("gameover", "gameover", reason)
 end
 
 -- Murky animation:
@@ -401,8 +425,11 @@ end
 
 -- Zone of the run: 1 at the start, +1 every ZONE_TARGETS targets
 -- (TEST_ZONE_TARGETS in test mode), capped at routeLength (the last zone of
--- the route repeats).
+-- the route repeats). In story mode, the chapter's zone.
 function Engine:GetZoneIndex(routeLength)
+  if self.chapter then
+    return self.chapter
+  end
   local every = self.testMode and C.TEST_ZONE_TARGETS or C.ZONE_TARGETS
   local i = math.floor(self.score.targets / every) + 1
   if routeLength and i > routeLength then
@@ -413,5 +440,5 @@ end
 
 -- Current difficulty 0..1 (for the HUD / debugging).
 function Engine:GetDifficulty()
-  return PM.Difficulty(self.murky.y - self:GroundCenter())
+  return PM.Difficulty(self.murky.y - self:GroundCenter() + self.lead)
 end

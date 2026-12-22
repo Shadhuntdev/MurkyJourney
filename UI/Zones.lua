@@ -39,6 +39,7 @@ local DEFS = {
   ungoro = Drawn("ungoro", false),
   burningsteppes = Drawn("burningsteppes", false),
   plaguelands = Drawn("plaguelands", false),
+  onyxia = Drawn("onyxia", false),
   winterspring = { sky = "winterspring_sky", far = "winterspring_far", ground = "winterspring_ground",
     snow = true, wind = true },
 }

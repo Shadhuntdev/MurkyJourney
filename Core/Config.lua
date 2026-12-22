@@ -129,14 +129,27 @@ MJ.Config = {
   -- has its own route (the first zones differ, then they are shared).
   -- The ids map to textures and names in UI/Zones.lua.
   ZONE_TARGETS = 50,
-  TEST_ZONE_TARGETS = 10,  -- test mode (main menu switch): a new zone every 10 targets
+  TEST_ZONE_TARGETS = 10,  -- test mode (Options > AddOns): a new zone every 10 targets
   ZONE_FADE_TIME = 1.6,    -- cross-fade between two zone skies (s)
   ZONE_ROUTES = {
     Alliance = { "elwynn", "westfall", "duskwood", "stranglethorn", "tanaris",
-                 "ungoro", "burningsteppes", "winterspring", "plaguelands" },
+                 "ungoro", "burningsteppes", "winterspring", "plaguelands", "onyxia" },
     Horde = { "durotar", "barrens", "thousandneedles", "stranglethorn", "tanaris",
-              "ungoro", "burningsteppes", "winterspring", "plaguelands" },
+              "ungoro", "burningsteppes", "winterspring", "plaguelands", "onyxia" },
   },
+
+  -- Story mode: one chapter per zone of the route. The path of a chapter has
+  -- STORY_TARGETS targets (TEST_ZONE_TARGETS in test mode); the last one is
+  -- the goal: Pepe's feather, or his cage in the last chapter.
+  STORY_TARGETS = 200,
+  -- A bit harder than Arcade: chapter n plays as if it started n times this
+  -- high (px). Arcade reaches zone n + 1 about 4200 px higher than zone n, so a
+  -- chapter starts harder than its zone in Arcade, and goes up from there.
+  STORY_LEAD = 4700,
+  GOAL_W = 30,             -- hitbox of the goal (it does not sway)
+  GOAL_H = 30,
+  FEATHER_SPRITE = 34,
+  CAGE_SPRITE = 64,
 
   -- Score
   HIGH_SCORES_MAX = 10,      -- games kept in the High Scores list

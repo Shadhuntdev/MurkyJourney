@@ -10,7 +10,7 @@ A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby 
 
 ## How to play
 
-- Open the game with `/murkyjourney`. The **main menu** has **New Game**, **Continue Game** (resumes a paused run, dimmed when there is none), **High Scores** and **Options**.
+- Open the game with `/murkyjourney`. The **main menu** has the two modes, **Story** and **Arcade**, **Continue Game** (resumes a paused run, dimmed when there is none), **High Scores** and **Options**.
 - **High Scores** has three tabs: **Personal** (your 10 best games, with the zone you reached), **Guild** and **Friends** (the best game of each guildmate or friend who also runs MurkyJourney, yours included). The sidebar beside the field shows the same lists; fold it away with the arrow in the title bar.
 - **Options**: five skins (Alliance Blue, Horde Red, Arcane Violet, Black Dragon Scale, Classic), the window size (50% to 150% in 10% steps), the minimap button and whether to share your best game with your guild and your friends.
 - Move the **mouse** left and right: Murky follows the cursor smoothly and runs toward it (it turns around to face where it moves). You don't need to press any button.
@@ -20,7 +20,12 @@ A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby 
 - At the top of each jump Murky hangs in the air for a moment before it starts to fall.
 - On the results screen Murky can still walk on the ground, following the mouse.
 - The higher you climb, the smaller the targets get, the farther apart they are and the more they sway.
-- Every 50 targets you reach a new **zone**, following the classic leveling path of your character's faction: Elwynn Forest (Alliance) or Durotar (Horde) first, up to Winterspring and the Eastern Plaguelands. The zone name appears on screen when you get there.
+- Every 50 targets you reach a new **zone**, following the classic leveling path of your character's faction: Elwynn Forest (Alliance) or Durotar (Horde) first, up to Winterspring, the Eastern Plaguelands and, from 450 targets on, Onyxia's Lair. The zone name appears on screen when you get there.
+
+### Modes
+
+- **Arcade**: climb without end for the best score. This is the mode of the record, the High Scores and the guild and friends lists.
+- **Story**: Pepe, the little red bird who naps on Murky's head, fell asleep on the wrong head: a whelp's, who flew home to Onyxia. Climb the ten zones, one per chapter, to rescue him. A chapter ends at one of Pepe's feathers, 200 targets up (the last one, at his cage), and is a bit harder than Arcade. If you fall you repeat the chapter; completed chapters are kept and can be replayed from the map. The story does not count for the record or the lists. When you finish it, Pepe rides on Murky's head in Arcade.
 
 Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or entering combat pauses the game.
 
@@ -29,6 +34,10 @@ Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or e
 When you take a flight the game opens by itself, just as you left it (a run in progress waits on the pause screen). A bar under the play field shows the route, a gryphon (Alliance) or a wind rider (Horde) flying along it, and the time left. WoW does not say how long a flight takes, so the first time you fly a route the bar shows "New route" and times it; from then on it knows. Next to the bar, **Share ETA** tells your party or raid when you arrive. If you ask to land at the next stop (the leave-vehicle button during the flight), the bar, the time left and the ETA switch to that stop. On landing the bar goes away and a running game pauses.
 
 Turn this off in **Options → AddOns → Murky's Journey** ("Open the game when you take a flight") or with `/murkyjourney flight off`.
+
+### Test mode
+
+**Options → AddOns → Murky's Journey** also has a **Test mode** check button, to see the whole game quickly: a new zone every 10 targets, story chapters of 10 targets with all of them open and no progress saved, and a click in mid-air bounces.
 
 ## Installation
 
@@ -65,6 +74,7 @@ The logo button on the edge of the minimap opens and closes the game; drag it to
 - the highest height ever reached,
 - the number of games played,
 - the High Scores: the 10 best games (score, height, targets, whelps, zone reached, date),
+- the story: chapters completed and the best score in each,
 - the window position, scale and whether the sidebar is folded,
 - the skin and the sharing options,
 - whether the game opens on a flight, and the time of each flight route you have flown,
@@ -93,6 +103,7 @@ MurkyJourney/
 │   ├── WhelpManager.lua      whelps (x2)
 │   ├── ScoreManager.lua      score, stats, record
 │   ├── Leaderboard.lua       guild and friends records: checks, merges alts, ranking
+│   ├── Story.lua             story mode progress: open chapters, best scores
 │   ├── Engine.lua            state machine and fixed-step simulation
 │   └── Flight.lua            learned flight route times, progress and time left
 ├── Social/
@@ -108,6 +119,7 @@ MurkyJourney/
 │   ├── Zones.lua             zone scenery and names (the routes are in Core/Config.lua)
 │   ├── GameRenderer.lua      texture pools, parallax, snow, zone cross-fade, animations
 │   ├── Menu.lua              main menu, scoreboard tabs, options, pause and results screens
+│   ├── StoryScreens.lua      story mode: introduction, map, chapter card, chapter done, ending
 │   ├── MinimapButton.lua     the logo button on the minimap edge
 │   └── OptionsPanel.lua      the page in the game's Options → AddOns
 ├── Assets/                   original sprites (32-bit TGA), see Assets/README.md
@@ -117,6 +129,7 @@ MurkyJourney/
 │   ├── murky-profile.py      Murky in profile: the in-game sprites
 │   ├── murky-concepts.py     Murky design sheets and the logo bust
 │   ├── zones.py              the scenery of each zone (and previews in Images/zones/)
+│   ├── story.py              Pepe, his cage and his feather
 │   ├── ui-skins.py           the frame art of each skin (window, panels, buttons, ribbon)
 │   ├── mounts.py             the gryphon and wind rider of the flight bar
 │   ├── deploy.ps1            copies the addon into the Retail and Forever AddOns folders

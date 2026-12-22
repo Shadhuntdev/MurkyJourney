@@ -547,6 +547,136 @@ do
   check(r.route[1] == "elwynn" and r.zoneIndex == 1, "new run starts again in the first zone")
 end
 
+-- Story mode: introduction, map, a chapter, falling, the feather, the ending and the reward
+do
+  local menu, story, r, hud = Game.menu, Game.menu.story, Game.renderer, Game.hud
+  local db = MurkyJourneyDB
+  local function press(b) b._scripts.OnClick(b) end
+  local function finish(chapter)              -- reach the goal without playing the 200 targets
+    Game:StartGame(chapter)
+    Click(Game)
+    Frame(win, 1 / 60)
+    engine.progress = engine.goal
+    engine.score.score = 100
+    engine:Finish("won", "chapter")
+  end
+  local objects = { created.frames, created.textures, created.fontstrings }
+
+  Game:ShowMainMenu()
+  check(menu.startStory._text == "Chapter 1 of 10", "the main menu shows the story's progress")
+  press(menu.storyButton)
+  check(engine.state == "paused" and story.intro:IsShown() and not menu.start:IsShown(), "the first time Story shows the introduction")
+  press(story.introButton)
+  check(story.map:IsShown() and not story.intro:IsShown() and db.story.seen, "then the map")
+  check(story.nodes[1].name._text == "Elwynn Forest" and story.nodes[10].name._text == "Onyxia's Lair", "the map follows the route")
+  press(story.nodes[2].button)
+  check(story.picked == 1, "a locked chapter can't be picked")
+  press(story.playButton)
+  check(engine.state == "playing" and engine.chapter == 1 and engine.goal == MJ.Config.STORY_TARGETS and not menu:IsAnyShown(),
+    "Play starts the chapter")
+  Frame(win, 1 / 60)
+  check(story.card:IsShown() and story.cardText._text == MJ.L.STORY_elwynn, "the chapter card waits for the first click")
+  check(hud.values.targets._text == "0/200" and hud.values.best._text == "1/10" and hud.labels.best._text == "Chapter",
+    "the HUD shows the goal and the chapter")
+  Click(Game)
+  Frame(win, 1 / 60)
+  check(not story.card:IsShown(), "the card goes away with the jump")
+  press(Game.window.restartButton)
+  check(engine.chapter == 1 and engine:IsWaitingForJump(), "Restart plays the same chapter")
+
+  -- the goal is drawn as the feather when it comes into view
+  local goal = { cx = 200, y = engine.camera.y + 300, goal = true }
+  r:DrawGoal(goal, engine.camera.y)
+  check(r.goal:IsShown() and r.goal._tex:find("feather", 1, true) and not r.chain:IsShown(), "the feather is the goal")
+  r:DrawGoal(nil, engine.camera.y)
+  check(not r.goal:IsShown() and not r.goalGlow:IsShown(), "no goal in sight, nothing drawn")
+
+  -- falling: no record, nothing kept
+  local games, scores = db.best.games, #db.scores
+  Click(Game)
+  Frame(win, 1 / 60)
+  engine.progress = 58
+  engine:GameOver("missed")
+  check(menu.results:IsShown() and menu.resultLines._text == "The feather was 142 targets away", "falling tells how far the feather was")
+  check(menu.resultRestart.label._text == "Try Again" and menu.resultBack.label._text == "Map", "retry or map")
+  press(menu.resultBack)
+  check(story.map:IsShown() and db.story.done == 0, "Map after falling")
+
+  -- the feather
+  finish(1)
+  check(story.done:IsShown() and db.story.done == 1 and db.story.best[1] == 100, "a completed chapter is kept")
+  press(story.nextButton)
+  check(engine.chapter == 2 and r.zone.id == "westfall" and r.ground._tex:find("westfall_ground", 1, true), "the next chapter, in its zone")
+
+  -- test mode: every chapter is open and nothing is saved
+  Game:SetTestMode(true)
+  Game:ShowStory()
+  press(story.nodes[10].button)
+  press(story.playButton)
+  check(engine.chapter == 10 and engine.goal == MJ.Config.TEST_ZONE_TARGETS and r.zone.id == "onyxia", "test mode opens every chapter")
+  r:DrawGoal(goal, engine.camera.y)
+  check(r.goal._tex:find("pepe_cage", 1, true) and r.chain:IsShown(), "the cage is the last goal")
+  finish(10)
+  check(story.ending:IsShown() and db.story.done == 1, "test mode saves no progress")
+  check(not story.endReward:IsShown(), "and promises no reward")
+
+  -- a whole short chapter through the UI loop, up to the real goal
+  Game:StartGame(5)
+  local seen = false
+  for _ = 1, 60 * 120 do
+    if engine.state ~= "playing" then break end
+    if engine:IsWaitingForJump() then Click(Game) end
+    SetCursorFieldX(BotX(engine))
+    Frame(win, 1 / 60)
+    seen = seen or r.goal:IsShown()
+  end
+  check(engine.state == "won" and seen and story.done:IsShown(), "a chapter played to its feather (" .. engine.state .. ")")
+
+  -- pausing a chapter: Continue after a look at the map
+  Game:StartGame(5)
+  win:Hide()
+  win:Show()
+  check(menu.pause:IsShown() and engine.state == "paused", "hiding the window pauses a chapter")
+  Game:ShowStory()
+  Game:ShowMainMenu()
+  press(menu.continueButton)
+  check(engine.state == "playing" and engine.chapter == 5, "Continue resumes the chapter")
+
+  -- test mode off during a chapter it had opened: it can't be restarted for real
+  Game:SetTestMode(false)
+  press(Game.window.restartButton)
+  check(story.map:IsShown() and engine.state ~= "playing" and engine.testMode, "a locked chapter can't be restarted")
+  Game:Resume()
+  engine:Finish("won", "chapter")
+  press(story.nextButton)
+  check(story.map:IsShown() and db.story.done == 1, "nor can the next one be started")
+
+  -- the ending: Pepe rides along in Arcade
+  Game:StartGame()
+  Frame(win, 1 / 60)
+  check(not r.pepe:IsShown() and hud.labels.best._text == "Best", "Arcade: no Pepe before the end of the story")
+  db.story.done = 9
+  finish(10)
+  check(story.ending:IsShown() and MJ.Story.IsFinished(db.story) and story.endReward:IsShown(), "the story ends")
+  Game:StartGame()
+  Frame(win, 1 / 60)
+  check(engine.chapter == nil and r.pepe:IsShown(), "Pepe rides along in Arcade")
+  Game:StartGame(3)
+  Frame(win, 1 / 60)
+  check(not r.pepe:IsShown(), "Pepe is not in the story's chapters")
+  check(db.best.games == games and #db.scores == scores, "the story touches no record")
+  check(created.frames == objects[1] and created.textures == objects[2] and created.fontstrings == objects[3],
+    "the story creates no objects")
+  -- every chapter has its text
+  for _, faction in ipairs({ "Alliance", "Horde" }) do
+    for _, id in ipairs(MJ.Zones.Route(faction)) do
+      check(rawget(MJ.L, "STORY_" .. id) ~= nil, "story text for " .. id)
+    end
+  end
+  db.story.done, db.story.best = 0, {}
+  Game:StartGame()
+end
+
 -- Hiding the window pauses the game
 local y, t = engine.murky.y, engine.time
 win:Hide()
@@ -798,14 +928,18 @@ do
     if sent[i].text:find("^B\t") and sent[i].channel == "GUILD" then guildMsg = true end
     if sent[i].text:find("^FB\t") and sent[i].target == "Kaelthrin-OtherRealm" then friendMsg = true end
   end
-  -- the test mode switch: off by default, saved, used from the next new game
-  local tb = menu.testModeButton
-  check(not db.testMode and tb.label._text:find(": Off", 1, true), "test mode starts off")
+  check(Game.window.version._text == "v9.9.9", "the addon version beside Main Menu")
+  -- test mode, a check button in Options > AddOns: off by default, saved, used from the next new game
+  local tb = MJ.OptionsPanel.testCheck
+  MJ.OptionsPanel.panel._scripts.OnShow(MJ.OptionsPanel.panel)
+  check(not db.testMode and tb:GetChecked() == false, "test mode starts off")
+  tb:SetChecked(true)
   tb._scripts.OnClick(tb)
-  check(db.testMode and tb.label._text:find(": On", 1, true), "the switch turns test mode on")
+  check(db.testMode == true, "the check button turns test mode on")
   Game:StartGame()
   check(Game.engine.testMode, "a new game uses test mode")
   Game:ShowMainMenu()
+  tb:SetChecked(false)
   tb._scripts.OnClick(tb)
   Game:StartGame()
   check(not db.testMode and not Game.engine.testMode, "and normal play once it is off")

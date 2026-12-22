@@ -11,6 +11,9 @@
     Flights
     [x] Open the game when you take a flight
         (what it does)
+    Testing
+    [ ] Test mode
+        (what it does)
 ]]
 local _, MJ = ...
 local API = MJ.API
@@ -20,7 +23,7 @@ local L = MJ.L
 local OptionsPanel = {}
 MJ.OptionsPanel = OptionsPanel
 
--- game: controller with db and SetFlightAutoOpen(on).
+-- game: controller with db and SetFlightAutoOpen(on), SetTestMode(on).
 function OptionsPanel.Create(game)
   local panel = CreateFrame("Frame")
 
@@ -31,29 +34,37 @@ function OptionsPanel.Create(game)
   version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
   version:SetText(L.OPTIONS_VERSION:format(API.AddonVersion() or "?"))
 
-  local head = Widgets.Font(panel, 14, "ARTWORK", 1, 0.82, 0)
-  head:SetPoint("TOPLEFT", version, "BOTTOMLEFT", 0, -22)
-  head:SetText(L.OPTIONS_FLIGHTS)
-
-  local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-  check:SetSize(26, 26)
-  check:SetPoint("TOPLEFT", head, "BOTTOMLEFT", -4, -8)
-  check:SetScript("OnClick", function(b)
-    game:SetFlightAutoOpen(b:GetChecked() and true or false)
-  end)
-  local label = Widgets.Font(panel, 13, "ARTWORK")
-  label:SetPoint("LEFT", check, "RIGHT", 4, 1)
-  label:SetText(L.OPTIONS_AUTO_OPEN)
-  local tip = Widgets.Font(panel, 11, "ARTWORK", 0.65, 0.65, 0.65, "")
-  tip:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -5)
-  tip:SetWidth(480)
-  tip:SetJustifyH("LEFT")
-  tip:SetText(L.OPTIONS_AUTO_OPEN_TIP)
+  -- a heading, a check button and what it does, under `above` (dx: from its left edge)
+  local function option(above, dx, heading, text, help, onClick)
+    local head = Widgets.Font(panel, 14, "ARTWORK", 1, 0.82, 0)
+    head:SetPoint("TOPLEFT", above, "BOTTOMLEFT", dx, -22)
+    head:SetText(heading)
+    local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    check:SetSize(26, 26)
+    check:SetPoint("TOPLEFT", head, "BOTTOMLEFT", -4, -8)
+    check:SetScript("OnClick", function(b) onClick(b:GetChecked() and true or false) end)
+    local label = Widgets.Font(panel, 13, "ARTWORK")
+    label:SetPoint("LEFT", check, "RIGHT", 4, 1)
+    label:SetText(text)
+    local tip = Widgets.Font(panel, 11, "ARTWORK", 0.65, 0.65, 0.65, "")
+    tip:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -5)
+    tip:SetWidth(480)
+    tip:SetJustifyH("LEFT")
+    tip:SetText(help)
+    return check, tip
+  end
+  local check, tip = option(version, 0, L.OPTIONS_FLIGHTS, L.OPTIONS_AUTO_OPEN, L.OPTIONS_AUTO_OPEN_TIP,
+    function(on) game:SetFlightAutoOpen(on) end)
+  -- (-26: the tip starts after the check button)
+  local testCheck = option(tip, -26, L.OPTIONS_TESTING, L.TEST_MODE, L.TEST_MODE_TIP,
+    function(on) game:SetTestMode(on) end)
 
   panel:SetScript("OnShow", function()
     check:SetChecked(game.db.flight.autoOpen)
+    testCheck:SetChecked(game.db.testMode)
   end)
   OptionsPanel.check = check
+  OptionsPanel.testCheck = testCheck
   OptionsPanel.panel = panel
   return API.AddOptionsPanel(panel, L.TITLE)
 end

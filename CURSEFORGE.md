@@ -52,7 +52,7 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 
 ## How to play
 
-- Type **/murky** to open the game and press **New Game**. **Continue Game** picks a paused run back up, and **High Scores** shows your 10 best games.
+- Type **/murky** to open the game and pick **Story** or **Arcade**. **Continue Game** picks a paused run back up, and **High Scores** shows your 10 best games.
 - **Click** the field to make the first jump.
 - Move the **mouse** left and right: Murky runs and follows your cursor. No keys needed.
 - Touch a **target** to bounce higher. Each target is worth more than the last (10, 20, 30… points).
@@ -60,12 +60,14 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 - Catch a **whelp** (a baby dragon flying across the sky) to **double your score**.
 - Miss the targets and Murky falls all the way back to the ground. Game over!
 - The higher you climb, the smaller, farther apart and wobblier the targets get.
-- Every 50 targets you reach a new **zone**. Your faction picks the route: Elwynn Forest, Westfall and Duskwood for the Alliance, Durotar, The Barrens and Thousand Needles for the Horde, then Stranglethorn Vale, Tanaris, Un'Goro Crater, Burning Steppes, Winterspring and the Eastern Plaguelands.
+- Every 50 targets you reach a new **zone**. Your faction picks the route: Elwynn Forest, Westfall and Duskwood for the Alliance, Durotar, The Barrens and Thousand Needles for the Horde, then Stranglethorn Vale, Tanaris, Un'Goro Crater, Burning Steppes, Winterspring, the Eastern Plaguelands and Onyxia's Lair.
 
 ## Features
 
+- **Story mode:** Murky's friend Pepe, a little red bird, fell asleep on the wrong head and ended up in Onyxia's Lair. Climb ten zones, one per chapter, following his feathers. Free him and he rides along in Arcade.
+- **Arcade:** climb without end and beat your record.
 - Mouse-only controls: smooth, easy to learn, hard to master.
-- Original hand-drawn style art: Murky, whelps and 12 zones, from the meadows of Elwynn to the lava of the Burning Steppes.
+- Original hand-drawn style art: Murky, Pepe, whelps and 13 zones, from the meadows of Elwynn to Onyxia's Lair.
 - **High Scores with three tabs:** your 10 best games (with the zone you reached), and the best game of each **guildmate** and **friend** who also runs Murky's Journey, ranked, yours included. A player's alts count as one.
 - **Sidebar** beside the field with your record and the top 15 of each list. Fold it away with the arrow in the title bar.
 - **5 skins:** Alliance Blue, Horde Red, Arcane Violet, Black Dragon Scale and Classic.

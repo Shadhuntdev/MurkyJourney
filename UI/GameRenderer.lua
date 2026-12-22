@@ -12,7 +12,7 @@
   Draw layers (bottom to top):
     BACKGROUND -8 sky, -7 next zone's sky (cross-fade), -6 far trees (parallax), -4 ground
     BORDER        target glows, back snowflakes
-    ARTWORK       targets (0), whelps (2), Murky (4)
+    ARTWORK       targets (0), the story's goal (1), whelps (2), Murky (4), Pepe on his head (5)
     OVERLAY       ring flashes (ADD), front snowflakes, score popups
 ]]
 local _, MJ = ...
@@ -54,6 +54,12 @@ local MURKY_TEX = {
 local WHELP_TEX = {
   API.Asset("whelp_fly1"), API.Asset("whelp_fly2"), API.Asset("whelp_fly3"), API.Asset("whelp_fly4"),
 }
+
+-- Story mode: the goal of a chapter (Pepe's feather, his cage in the last one).
+local FEATHER_TEX, CAGE_TEX = API.Asset("feather"), API.Asset("pepe_cage")
+-- Pepe rides on Murky's head in Arcade once the story is finished: his size and
+-- how far above Murky's center he sits, as fractions of Murky's sprite.
+local PEPE_SIZE, PEPE_UP = 0.46, 0.5
 
 local function Place(tex, layer, x, y)
   tex:SetPoint("CENTER", layer, "BOTTOMLEFT", x, y)
@@ -114,6 +120,19 @@ function Renderer.Create(field, clipped)
     self.targetVis[i] = { glow = glow, target = target, ring = ring }
   end
 
+  -- The goal of a story chapter, with a golden halo; the cage hangs from a chain
+  local goalGlow = layer:CreateTexture(nil, "BORDER")
+  goalGlow:SetTexture(API.Asset("glow"))
+  goalGlow:SetBlendMode("ADD")
+  goalGlow:SetVertexColor(1, 0.78, 0.35)
+  goalGlow:Hide()
+  local goal = layer:CreateTexture(nil, "ARTWORK", nil, 1)
+  goal:Hide()
+  local chain = layer:CreateTexture(nil, "ARTWORK", nil, 0)
+  API.SetColor(chain, 0.23, 0.17, 0.17, 1)
+  chain:Hide()
+  self.goalGlow, self.goal, self.chain = goalGlow, goal, chain
+
   -- Whelps
   self.whelpVis = {}
   for i = 1, WHELP_POOL do
@@ -129,6 +148,12 @@ function Renderer.Create(field, clipped)
   self.murky = murky
   self.murkyTex = nil
   self.murkyFacing = 1
+  local pepe = layer:CreateTexture(nil, "ARTWORK", nil, 5)
+  pepe:SetTexture(API.Asset("pepe"))
+  pepe:SetSize(C.MURKY_SPRITE * PEPE_SIZE, C.MURKY_SPRITE * PEPE_SIZE)
+  pepe:Hide()
+  self.pepe = pepe
+  self.pepeFree = false        -- set by the controller: Pepe rides along
 
   -- Snow (screen-space particles with parallax)
   self.snow = {}
@@ -188,12 +213,15 @@ function Renderer:SetZoneLabel(name)
   end
 end
 
--- Back to the first zone of the player's faction (new game). The faction is
--- read again each time, in case the window was built on another character.
-function Renderer:ResetZones()
+-- Back to the first zone of the player's faction (new game), or to the zone of
+-- a story chapter. The faction is read again each time, in case the window was
+-- built on another character.
+function Renderer:ResetZones(chapter)
   self.route = Zones.Route(API.PlayerFaction())
-  self.zoneIndex = 1
-  local zone = Zones.Get(self.route[1])
+  self.zoneIndex = chapter or 1
+  local zone = Zones.Get(self.route[self.zoneIndex])
+  self.caged = self.zoneIndex == #self.route
+  self.goal:SetTexture(self.caged and CAGE_TEX or FEATHER_TEX)
   self.zone = zone
   self.sky:SetTexture(zone.sky)
   self.trees:SetTexture(zone.far)
@@ -213,7 +241,7 @@ end
 function Renderer:UpdateZone(engine, elapsed)
   local index = engine:GetZoneIndex(#self.route)
   if index < self.zoneIndex then
-    self:ResetZones()                   -- a new run started
+    self:ResetZones(engine.chapter)     -- a new run started
   elseif index > self.zoneIndex then
     if self.fade then
       self.sky:SetTexture(self.zone.sky) -- finish the previous fade at once
@@ -337,17 +365,52 @@ function Renderer:DrawSnow(elapsed, camY)
   end
 end
 
+-- The goal at the end of a chapter's path (b: its target, or nil).
+function Renderer:DrawGoal(b, camY)
+  local size = self.caged and C.CAGE_SPRITE or C.FEATHER_SPRITE
+  local sy = b and b.y - camY
+  if not b or not OnScreen(sy, size * 1.5) then
+    if self.goal:IsShown() then
+      self.goal:Hide()
+      self.goalGlow:Hide()
+      self.chain:Hide()
+    end
+    return
+  end
+  local layer = self.layer
+  local pulse = sin(self.time * 3)
+  self.goal:SetSize(size, size)
+  Place(self.goal, layer, b.cx, sy)
+  self.goal:Show()
+  local g = size * (3 + 0.2 * pulse)
+  self.goalGlow:SetSize(g, g)
+  self.goalGlow:SetAlpha(0.6 + 0.12 * pulse)
+  Place(self.goalGlow, layer, b.cx, sy)
+  self.goalGlow:Show()
+  local top = sy + size * 0.45                -- the ring of the cage
+  if self.caged and top < C.FIELD_H then
+    self.chain:SetSize(3, C.FIELD_H - top)
+    Place(self.chain, layer, b.cx, (C.FIELD_H + top) * 0.5)
+    self.chain:Show()
+  else
+    self.chain:Hide()
+  end
+end
+
 function Renderer:DrawTargets(engine, camY)
   local layer = self.layer
   local active = engine.targets.active
   local vis = self.targetVis
   local t = self.time
   local n = 0
+  local goal
   for i = 1, #active do
     local b = active[i]
     local sy = b.y - camY
     local size = C.TARGET_SPRITE * b.scale
-    if n < TARGET_POOL and OnScreen(sy, size * 1.5) then
+    if b.goal then
+      goal = b
+    elseif n < TARGET_POOL and OnScreen(sy, size * 1.5) then
       n = n + 1
       local v = vis[n]
       local target, glow, ring = v.target, v.glow, v.ring
@@ -378,6 +441,7 @@ function Renderer:DrawTargets(engine, camY)
       target:Show()
     end
   end
+  self:DrawGoal(goal, camY)
   for i = n + 1, TARGET_POOL do
     local v = vis[i]
     if v.target:IsShown() then
@@ -465,8 +529,10 @@ function Renderer:DrawMurky(engine, camY, elapsed)
   if facing ~= self.murkyFacing then
     if facing < 0 then
       tex:SetTexCoord(1, 0, 0, 1)
+      self.pepe:SetTexCoord(1, 0, 0, 1)
     else
       tex:SetTexCoord(0, 1, 0, 1)
+      self.pepe:SetTexCoord(0, 1, 0, 1)
     end
     self.murkyFacing = facing
   end
@@ -477,8 +543,15 @@ function Renderer:DrawMurky(engine, camY, elapsed)
   -- without clipping, hide it once it has fully left the field
   if not self.clipped and not OnScreen(y, size) then
     tex:Hide()
+    self.pepe:Hide()
   else
     tex:Show()
+    if self.pepeFree then
+      Place(self.pepe, self.layer, m.x, y + size * PEPE_UP)
+      self.pepe:Show()
+    else
+      self.pepe:Hide()
+    end
   end
 end
 
