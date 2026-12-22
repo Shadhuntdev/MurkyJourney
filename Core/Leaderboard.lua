@@ -48,10 +48,16 @@ local function whole(v, max)
   return floor(v)
 end
 
--- A player name as kept: a plain name with no spaces (the client can hand
--- over a stand-in such as "Trusted Individual" for a hidden name).
+-- WoW Forever names have a surname ("Silver Kitty"); set by Social/Social.lua.
+LB.surnames = false
+
+-- A player name as kept: one word, or two where characters have surnames. The
+-- client can hand over the stand-in "Trusted Individual" for a hidden name.
 function LB.ValidName(name)
-  return type(name) == "string" and name ~= "" and #name <= 48 and not name:find("[%s|]") and true or false
+  if type(name) ~= "string" or #name > 48 or name:find("|", 1, true) or name == "Trusted Individual" then
+    return false
+  end
+  return name:find("^%S+$") ~= nil or (LB.surnames and name:find("^%S+ %S+$") ~= nil)
 end
 
 function LB.ValidId(id)

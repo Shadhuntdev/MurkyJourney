@@ -1292,6 +1292,31 @@ SlashCmdList.MURKYJOURNEY("")
 MJ.Game:StartGame()
 for _ = 1, 120 do Frame(_G.MurkyJourneyFrame, 1 / 60) end
 check(MJ.Game.engine.state == "playing", "plays on forever")
+do  -- names have a surname there, with or without a realm (a shard) behind it
+  local Social, unitName = MJ.Social, _G.UnitName
+  _G.UnitName = function() return "Silver", "Kitty" end
+  guild.name, guild.total = "Los Pantanosos", nil
+  guild.members = { "Rama Seca", "Silver Kitty-Shard2" }
+  Advance(20)
+  FireEvent("GUILD_ROSTER_UPDATE")
+  local function Best(score, sender)
+    FireEvent("CHAT_MSG_ADDON", "MurkyJ", "B\t" .. score .. "\t9\telwynn\t\t\t", "GUILD", sender)
+  end
+  Best(100, "Rama Seca")
+  Best(200, "Rama Seca-Shard1")
+  Best(900, "Silver Kitty-Shard1")
+  Best(900, "Trusted Individual")
+  local rows = Social.Rows("guild")
+  check(Social.PlayerName() == "Silver Kitty", "forever: our name has the surname")
+  check(#rows == 1 and rows[1].name == "Rama Seca" and rows[1].score == 200, "forever: guildmates with a surname are listed once")
+  check(not MurkyJourneyDB.guild["Silver Kitty"] and not MurkyJourneyDB.guild["Trusted Individual"],
+    "forever: our own echo and the stand-in are dropped")
+  _G.UnitName = function() return "Silver", "Realm" end
+  _G.GetNormalizedRealmName = function() return "Realm" end
+  check(Social.PlayerName() == "Silver", "forever: a realm is not taken for a surname")
+  _G.UnitName, _G.GetNormalizedRealmName = unitName, nil
+  guild.name = nil
+end
 
 -- Old SavedVariables (dbVersion 1 called the whelps "birds") are migrated ------
 _G.MurkyJourneyDB = { dbVersion = 1, best = { score = 500, height = 40, targets = 9, birds = 3, date = 1, bestHeight = 40, games = 4 } }
