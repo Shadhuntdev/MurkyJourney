@@ -26,9 +26,10 @@ To replace a sprite with hand-made art, keep the **name, size and format**. The 
 | `glow.tga` | 64×64 | soft halo: target glow, snowflakes | various |
 | `whelp_fly1.tga` … `whelp_fly4.tga` | 64×64 | the whelp (original baby dragon, the x2 bonus): 4-frame wing flap, facing right (flipped with texcoords) | 40×40 |
 | `mount_gryphon.tga`, `mount_windrider.tga` | 128×128 | the flight bar's mount (original art, `scripts/mounts.py`): a gryphon for the Alliance, a wind rider for the Horde, facing right | 46×46 |
-| `bg_sky.tga` | 512×512 | Winterspring: night sky, moon, stars, faint aurora | cropped to the field's aspect ratio, 580×628 |
+| `bg_sky.tga` | 512×512 | old night winter scenery, now only the fallback for an unknown zone: night sky, moon, stars, faint aurora | cropped to the field's aspect ratio, 580×628 |
 | `trees_far.tga` | 512×128 | far pines (parallax 0.3), wraps horizontally | 580×145 |
 | `ground.tga` | 512×128 | snowy ground and near pines; its surface sits ~45 px above the bottom edge (`GROUND_Y`) | 580×145 |
+| `winterspring_sky.tga`, `winterspring_far.tga`, `winterspring_ground.tga` | 512×512, 512×128, 512×128 | Winterspring by day: snow-covered mountains, frozen Lake Kel'Theril with broken columns, snowy pines / snowy pines / snow, frozen ponds; the blizzard is the game's wind-blown snow | as `bg_sky`, `trees_far`, `ground` |
 | `elwynn_sky.tga`, `elwynn_far.tga`, `elwynn_ground.tga` | 512×512, 512×128, 512×128 | Elwynn Forest: blue day sky, castle on a hill, green hills with oaks / oaks / meadow, fence, flowers | as `bg_sky`, `trees_far`, `ground` |
 | `westfall_sky.tga`, `westfall_far.tga`, `westfall_ground.tga` | 512×512, 512×128, 512×128 | Westfall: warm afternoon, farmhouse and windmills, golden fields / wheat, scarecrow, windmill / dirt, hay bale, pumpkins | as `bg_sky`, `trees_far`, `ground` |
 | `duskwood_sky.tga`, `duskwood_far.tga`, `duskwood_ground.tga` | 512×512, 512×128, 512×128 | Duskwood: night, full moon, ruined tower, dead trees, fog / dead trees in the fog / dark grass, tombstones, lantern | as `bg_sky`, `trees_far`, `ground` |

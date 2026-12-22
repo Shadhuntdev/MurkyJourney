@@ -10,6 +10,9 @@ local _, MJ = ...
 local Widgets = MJ.Widgets
 local SM = MJ.ScoreManager
 local L = MJ.L
+local API = MJ.API
+
+local VALUE_SIZE, MIN_SIZE, PAD = 14, 8, 9
 
 local HUD = {}
 HUD.__index = HUD
@@ -26,6 +29,21 @@ local function FormatNumber(n)
   return formatted
 end
 HUD.FormatNumber = FormatNumber
+
+-- Narrow slots: from 100,000 up, three significant digits and a suffix (123K, 4.56M, 331B).
+local function FormatShort(n)
+  n = math.floor(n)
+  if n < 100000 then
+    return FormatNumber(n)
+  end
+  local suffixes, i = L.NUMBER_SUFFIXES, 0
+  while n >= 999.5 and i < #suffixes do
+    n, i = n / 1000, i + 1
+  end
+  local fmt = n >= 99.95 and "%.0f" or n >= 9.995 and "%.1f" or "%.2f"
+  return fmt:format(n) .. suffixes[i]
+end
+HUD.FormatShort = FormatShort
 
 function HUD.Create(parent)
   local self = setmetatable({}, HUD)
@@ -45,6 +63,7 @@ function HUD.Create(parent)
   end
   local gap = 6
   local cell = (width - gap * (#FIELDS - 1)) / #FIELDS
+  self.cell = cell
   for i, key in ipairs(FIELDS) do
     -- each value in a slot of the skin's own
     local slot = CreateFrame("Frame", nil, parent)
@@ -52,28 +71,46 @@ function HUD.Create(parent)
     slot:SetSize(cell, height)
     Widgets.Panel(slot, "slot", { w = cell, h = height })
     local label = Widgets.Text(slot, 10, "muted")
-    label:SetPoint("LEFT", 9, 0)
+    label:SetPoint("LEFT", PAD, 0)
     label:SetJustifyH("LEFT")
     label:SetText(labels[key])
     local value = Widgets.Text(slot, 14, key == "best" and "gold" or "value")
-    value:SetPoint("RIGHT", -9, 0)
+    value:SetPoint("RIGHT", -PAD, 0)
     value:SetJustifyH("RIGHT")
     self.labels[key] = label
     self.values[key] = value
   end
   Widgets.SetRole(self.values.whelps, nil)
   self.values.whelps:SetTextColor(1, 0.6, 0.35)   -- whelp orange, on every skin
+  -- a skin change restores the full font size, so fit again after it (registered after the texts)
+  MJ.Skins.Register(function()
+    for _, key in ipairs(FIELDS) do
+      self:Fit(key)
+    end
+  end)
   return self
+end
+
+-- Shrinks a value's font until it fits beside its label (long labels, "1421 yd").
+function HUD:Fit(key)
+  local value, room = self.values[key], self.cell - 3 * PAD - self.labels[key]:GetStringWidth()
+  local size = VALUE_SIZE
+  value:SetFont(API.GetFontPath(), size, "OUTLINE")
+  while size > MIN_SIZE and value:GetStringWidth() > room do
+    size = size - 1
+    value:SetFont(API.GetFontPath(), size, "OUTLINE")
+  end
 end
 
 function HUD:Set(key, number, fmt)
   if self.cache[key] ~= number then
     self.cache[key] = number
-    local text = FormatNumber(number)
+    local text = FormatShort(number)
     if fmt then
       text = fmt:format(number)
     end
     self.values[key]:SetText(text)
+    self:Fit(key)
   end
 end
 
