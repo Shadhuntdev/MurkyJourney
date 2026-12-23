@@ -923,6 +923,8 @@ def main():
     jobs += load_script("mounts", "mounts.py").jobs()
     # modo historia (scripts/story.py): Pepe, la jaula y la pluma
     jobs += load_script("story", "story.py").jobs()
+    # el salto y la caida al perder (scripts/fall.py): Murky encogido, estirado, girando, aplastado, colgado de Pepe; polvo y estrellas
+    jobs += load_script("fall", "fall.py").jobs()
     # --only <prefijo>: genera solo los archivos que empiezan asi (p. ej. --only skin_)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     if only:
@@ -930,6 +932,10 @@ def main():
     results = {}
     for name, fn in jobs:
         rows = fn().pixels()
+        if name.startswith("murky_"):   # borde transparente: al girar el sprite, el juego estira ese pixel
+            for y, row in enumerate(rows):
+                for x in range(len(row)) if y in (0, len(rows) - 1) else (0, -1):
+                    row[x] = row[x][:3] + (0,)
         write_tga(os.path.join(OUT, name + ".tga"), rows)
         results[name] = rows
         print("  %-14s %dx%d" % (name + ".tga", len(rows[0]), len(rows)))

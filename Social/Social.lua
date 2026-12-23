@@ -5,7 +5,8 @@
   run MurkyJourney, as hidden addon messages (never in chat). The rankings
   themselves are kept by Core/Leaderboard.lua.
 
-  Messages (prefix "MurkyJ"; a record is Leaderboard.Encode's six fields):
+  Messages (prefix "MurkyJ"; a record is Leaderboard.Encode's six fields plus
+  the addon version, which older versions ignore):
     guild channel
       "B<TAB>record"        my best game
       "R"                   asks everyone for theirs (answered once a minute at most)
@@ -19,6 +20,8 @@
     - A friend coming online is asked once ("FR").
     - A new record goes to the guild and to the friends online who answered.
     - Nothing is sent in combat (it waits), nor when sharing is off (Options).
+  A beta version only keeps records of its own version: scores start again with each one.
+  A final version keeps those of any final version.
   Only records from guildmates (guild channel) and from players on my friends
   lists are kept, and only current guildmates and friends are shown. A player's
   alts are one row (the install id). Players are kept by name with their realm
@@ -159,6 +162,20 @@ function Social.OwnRecord()
   }
 end
 
+local function EncodeOwn(own)
+  return LB.Encode(own) .. TAB .. (MJ.API.AddonVersion() or "")
+end
+
+-- The record in a split message, or nil (bad, or from a version whose scores don't
+-- count here: another one if either is a beta; none given: an old beta).
+local function Received(fields)
+  local version = fields[8] or ""
+  if version ~= MJ.API.AddonVersion() and (version == "" or MJ.API.IsBeta() or MJ.API.IsBeta(version)) then
+    return nil
+  end
+  return LB.Decode(fields, 2)
+end
+
 ------------------------------------------------------------------ sending
 
 local queue, draining = {}, false
@@ -186,7 +203,8 @@ local function Drain()
     return
   end
   table.remove(queue, 1)
-  if m.channel ~= "GUILD" or InGuild() then
+  -- (sharing may have been turned off, or the guild left, while it waited)
+  if Social.Sharing(m.channel == "GUILD" and "guild" or "friends") and (m.channel ~= "GUILD" or InGuild()) then
     SendNow(m)
   end
   if queue[1] then
@@ -211,7 +229,7 @@ Social.queue = queue
 local function SendBestToGuild()
   local own = Social.OwnRecord()
   if own and InGuild() and Social.Sharing("guild") then
-    Send("B" .. TAB .. LB.Encode(own), "GUILD")
+    Send("B" .. TAB .. EncodeOwn(own), "GUILD")
   end
 end
 
@@ -257,7 +275,7 @@ local function OnGuildMessage(text, sender)
   local kind = fields[1]
   if kind == "B" then
     CheckGuild()
-    if LB.Remember(db.guild, name, LB.Decode(fields, 2), Social.InstallId(), MJ.API.Now()) then
+    if LB.Remember(db.guild, name, Received(fields), Social.InstallId(), MJ.API.Now()) then
       Social.Changed()
     end
   elseif kind == "R" and Now() - lastGuildReply > REPLY_EVERY then
@@ -331,7 +349,7 @@ local function SendBestToFriend(name)
   local own = Social.OwnRecord()
   if own and Social.Sharing("friends") then
     lastFriendReply[name] = Now()
-    SendFriend(name, "FB" .. TAB .. LB.Encode(own))
+    SendFriend(name, "FB" .. TAB .. EncodeOwn(own))
   end
 end
 
@@ -381,7 +399,7 @@ local function OnFriendMessage(text, name)
       SendFriend(name, "FR")
     end
   elseif kind == "FB" then
-    if LB.Remember(db.friends, name, LB.Decode(fields, 2), Social.InstallId(), MJ.API.Now()) then
+    if LB.Remember(db.friends, name, Received(fields), Social.InstallId(), MJ.API.Now()) then
       Social.Changed()
     end
   end

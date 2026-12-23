@@ -7,6 +7,29 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.6.0-beta] - 2026-12-23
+
+### Added
+- **Murky's jump has its own animation:** it crouches on the target, which gives way under it with a puff of dust, springs up stretched and leans the way it goes. Whelps always give a **somersault**, and once in a while a target does too. It is only for show: jumps are as high and as long as before.
+- **Every new beta version deletes all scores**, once, and says so in the chat: the record, the High Scores, the guild and friends lists and the best score of each story chapter. This can't be undone. Completed chapters, options and flight times are kept.
+- **Losing has its own animation:** Murky spins out of control all the way down, crashes in a cloud of dust the color of the ground, and gets up dizzy before the results.
+- **Pepe to the rescue:** once you have finished the story, in Arcade Pepe dives after Murky, catches it just above the ground and sets it down. It is only for show: the game ends and the score is the same.
+
+### Changed
+- **Alliance Blue is now royal blue and gold, and Horde Red blood red, iron and bone**, after each faction's crest.
+- **Each character starts with its faction's skin** until you pick one in Options; what you pick is used by all of them, as before. If you had Alliance Blue, pick it again to keep it on your Horde characters.
+- **Black Dragon Scale is now the prize for rescuing Pepe:** it is locked until you finish the story. If you were using it, it comes back when you do.
+- Murky no longer runs in mid-air, only on the ground.
+- Guildmates and friends need the same beta version as you to appear in your lists, so old scores don't come back. The first final version starts from zero too.
+- Test mode keeps the story chapters you complete (each feather is a checkpoint), without a best score, and no longer opens them all: only the completed ones and the next can be picked.
+- Pepe's cage has more and thinner bars, and its hoop no longer covers his eyes.
+
+### Fixed
+- Starting a new game while Murky is still falling or getting up no longer loses the score of the last one.
+- A player who copied another's install id could delete them from your guild or friends list; now nothing is deleted.
+- Turning sharing off also cancels what was waiting to be sent, and its help text now mentions the addon version and the random id that groups your characters.
+- Completing a chapter again shows every feather you have found, not only those up to that chapter.
+
 ## [0.5.0-beta] - 2026-12-22
 
 ### Added

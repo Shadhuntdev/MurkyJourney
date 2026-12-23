@@ -7,12 +7,15 @@
   skin calls them all, which only changes texture files and colors (nothing is
   created), so a skin can be switched at any moment.
 
-    alliance  Azul Alianza: the logo's blue bevel, orange ribbon, parchment sheets
-    horde     Rojo Horda: blood-red bevel, iron ribbon, gold buttons
+    alliance  Azul Alianza: gold bevel and buttons on royal blue, parchment sheets
+    horde     Rojo Horda: iron bevel, blood-red ribbon and buttons, bone sheets
     violet    Violeta Arcano: purple bevel, turquoise accents
     dragon    Black Dragon Scale: dark metal, gold trim and gems, red buttons
     classic   Classic: Peg'gul's look on WoW Forever (dark metal, bronze, rock,
               red bars), drawn by the addon (no art of the client's)
+
+  Until the player picks one, each character gets its faction's. The dragon's is
+  the prize for finishing the story.
 ]]
 local _, MJ = ...
 local API = MJ.API
@@ -21,7 +24,6 @@ local Skins = {}
 MJ.Skins = Skins
 
 Skins.ORDER = { "alliance", "horde", "violet", "dragon", "classic" }
-Skins.DEFAULT = "alliance"
 
 local PARCH = { 0.97, 0.9, 0.75 }
 local NAVY = { 0.07, 0.13, 0.24 }
@@ -68,19 +70,39 @@ local function LogoSkin(o)
 end
 
 local DATA = {
-  alliance = LogoSkin({ nameKey = "SKIN_ALLIANCE" }),
+  alliance = LogoSkin({
+    nameKey = "SKIN_ALLIANCE",
+    ground = { 0.04, 0.07, 0.19, 0.97 },
+    side = { 0.06, 0.12, 0.31, 1 },
+    card = { 0.07, 0.14, 0.35, 0.98 },
+    slot = { 0.03, 0.06, 0.17, 0.85 },
+    tabOff = { 0.15, 0.28, 0.6, 1 },
+    dim = { 0.02, 0.05, 0.16 },
+    rowMe = { 1, 0.8, 0.3, 0.4 },
+    title = { 1, 0.86, 0.45 },
+    muted = { 0.62, 0.69, 0.86 },
+  }),
   horde = LogoSkin({
     nameKey = "SKIN_HORDE",
-    ground = { 0.1, 0.03, 0.02, 0.97 },
-    side = { 0.24, 0.08, 0.06, 1 },
-    card = { 0.26, 0.09, 0.07, 0.98 },
-    slot = { 0.12, 0.04, 0.03, 0.85 },
-    tabOff = { 0.6, 0.16, 0.11, 1 },
-    dim = { 0.14, 0.03, 0.02 },
-    muted = { 0.79, 0.63, 0.59 },
-    tabOffText = { 1, 0.88, 0.82 },
-    btnText = { 1, 0.95, 0.84 },
-    title = { 1, 0.81, 0.42 },
+    ground = { 0.075, 0.045, 0.035, 0.97 },
+    side = { 0.15, 0.1, 0.08, 1 },
+    card = { 0.17, 0.11, 0.09, 0.98 },
+    slot = { 0.06, 0.035, 0.03, 0.85 },
+    tabOff = { 0.42, 0.1, 0.06, 1 },
+    dim = { 0.09, 0.03, 0.02 },
+    plaque = { 0.91, 0.86, 0.78, 1 },
+    sheet = { 0.89, 0.84, 0.76, 1 },
+    tabOn = { 0.91, 0.86, 0.78, 1 },
+    sheetText = { 0.16, 0.07, 0.05 },
+    sheetMuted = { 0.42, 0.3, 0.24 },
+    plaqueText = { 0.45, 0.08, 0.04 },
+    plaqueMuted = { 0.42, 0.3, 0.24 },
+    tabOnText = { 0.16, 0.07, 0.05 },
+    rowMe = { 0.8, 0.2, 0.12, 0.3 },
+    muted = { 0.72, 0.65, 0.59 },
+    tabOffText = { 0.97, 0.9, 0.82 },
+    btnText = { 0.98, 0.94, 0.87 },
+    title = { 0.97, 0.92, 0.84 },
   }),
   violet = LogoSkin({
     nameKey = "SKIN_VIOLET",
@@ -145,11 +167,24 @@ for id, s in pairs(DATA) do
   s.id = id
 end
 
-local current = DATA[Skins.DEFAULT]
+local current = DATA.alliance
 local restylers = {}
 
 function Skins.Valid(id)
   return DATA[id] ~= nil
+end
+
+-- story: MurkyJourneyDB.story.
+function Skins.IsLocked(id, story)
+  return id == "dragon" and not MJ.Story.IsFinished(story)
+end
+
+-- The skin to show: the one picked (nil: none yet), or the character's faction's.
+function Skins.Choose(picked, story)
+  if DATA[picked or ""] and not Skins.IsLocked(picked, story) then
+    return picked
+  end
+  return API.PlayerFaction() == "Horde" and "horde" or "alliance"
 end
 
 function Skins.Get(id)
@@ -172,11 +207,10 @@ function Skins.Register(fn)
 end
 
 function Skins.Apply(id)
-  current = DATA[id] or DATA[Skins.DEFAULT]
+  current = DATA[id]
   for _, fn in ipairs(restylers) do
     fn(current)
   end
-  return current.id
 end
 
 -- A class's color from the client (RAID_CLASS_COLORS), darker on a light sheet; nil if unknown.

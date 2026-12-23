@@ -244,6 +244,16 @@ function Menu.Create(field, game)
     b:SetPoint("TOP", 0, -72 - (i - 1) * 34)
     self.skinButtons[id] = b
   end
+  -- beside the dragon's skin while it is locked
+  local cage = ocard:CreateTexture(nil, "ARTWORK")
+  cage:SetTexture(API.Asset("pepe_cage"))
+  cage:SetSize(30, 30)
+  cage:SetPoint("LEFT", self.skinButtons.dragon, "RIGHT", 6, 0)
+  local lockHint = Widgets.Text(ocard, 11, "gold")
+  lockHint:SetPoint("LEFT", cage, "RIGHT", 4, 0)
+  lockHint:SetJustifyH("LEFT")
+  lockHint:SetText(L.SKIN_LOCK_HINT)
+  self.skinLock = { cage, lockHint }
 
   -- window size in fixed 10% steps (a slider would slide away under the
   -- mouse, since the window it sits in changes size while dragging)
@@ -501,6 +511,9 @@ function Menu:RefreshOptions()
   for id, b in pairs(self.skinButtons) do
     b:SetVariant(id == current and "primary" or "secondary")
   end
+  local locked = Skins.IsLocked("dragon", self.game.db.story)
+  self.skinButtons.dragon:SetEnabled(not locked)
+  for _, o in ipairs(self.skinLock) do o:SetShown(locked) end
   for scope, b in pairs(self.shareButtons) do
     local on = MJ.Social.Sharing(scope)
     b:SetLabel((scope == "guild" and L.SHARE_GUILD or L.SHARE_FRIENDS) .. ": " .. (on and L.ON or L.OFF))

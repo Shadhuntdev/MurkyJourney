@@ -5,10 +5,10 @@
   route, one per chapter, to rescue Pepe from Onyxia's Lair.
 
   save: SavedVariables table { done, best, seen }
-    done  chapters completed in a row from the first (0..COUNT)
+    done  the highest chapter completed (0..COUNT): the story goes on from the next
     best  chapter -> best score completing it
     seen  the introduction was shown
-  In test mode every chapter is open; the caller does not save it.
+  Only the completed chapters and the next one can be played, also in test mode.
 ]]
 local _, MJ = ...
 
@@ -18,8 +18,8 @@ MJ.Story = Story
 Story.COUNT = #MJ.Config.ZONE_ROUTES.Alliance   -- (both routes have the same length)
 
 -- The highest chapter that can be played.
-function Story.Open(save, testMode)
-  if testMode or save.done >= Story.COUNT then
+function Story.Open(save)
+  if save.done >= Story.COUNT then
     return Story.COUNT
   end
   return save.done + 1

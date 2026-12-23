@@ -119,27 +119,6 @@ function LB.Split(text)
   return fields
 end
 
--- Rows of other names with the same install id are one player's alts: only
--- the better row stays, under its own name. A record is never moved to another
--- name, so a copied install id cannot take over someone else's row.
--- Returns true if a row was dropped.
-local function MergeAlts(store, name, id)
-  local changed = false
-  for other, r in pairs(store) do
-    local mine = store[name]
-    if not mine then break end
-    if other ~= name and type(r) == "table" and r.id == id then
-      if (r.score or 0) > (mine.score or 0) then
-        store[name] = nil
-      else
-        store[other] = nil
-      end
-      changed = true
-    end
-  end
-  return changed
-end
-
 -- Keeps `record` for `name` in `store` if it beats the one held, or is a later
 -- game with the same install id (the sender reset their record), or the held
 -- one has the same score and lacks details. myId: our own install id (a
@@ -167,9 +146,6 @@ function LB.Remember(store, name, record, myId, now)
     if not held.id and record.id then held.id = record.id; changed = true end
     if record.class and held.class ~= record.class then held.class = record.class; changed = true end
   end
-  if record.id and MergeAlts(store, name, record.id) then
-    changed = true
-  end
   return changed
 end
 
@@ -182,6 +158,27 @@ local function Before(a, b)
 end
 LB.Before = Before
 
+-- The rows of a store to show: name -> record, without ours. Names with the same
+-- install id are one player's alts: only the better game is shown (a tie: the latest
+-- received). Nothing is dropped from the store, so a copied install id can't
+-- delete anyone's record.
+local function Shown(store, me, shown)
+  local out, byId = {}, {}
+  for name, r in pairs(store) do
+    if name ~= me and type(r) == "table" and type(r.score) == "number" and r.score == r.score
+      and LB.ValidName(name) and (not shown or shown(name)) then
+      local other = r.id and byId[r.id]
+      local o = other and out[other]
+      if not o or r.score > o.score or (r.score == o.score and (r.time or 0) > (o.time or 0)) then
+        if o then out[other] = nil end
+        out[name] = r
+        if r.id then byId[r.id] = name end
+      end
+    end
+  end
+  return out
+end
+
 -- Ranked rows of a store, our own best included.
 --   me     our name (rows with it in the store are dropped: our own record is `own`)
 --   own    our best { score, height, zone, class, date } or nil
@@ -189,13 +186,10 @@ LB.Before = Before
 -- Returns rows { name, score, height, zone, class, date, rank, own }.
 function LB.Rows(store, me, own, shown)
   local rows = {}
-  for name, r in pairs(store) do
-    if name ~= me and type(r) == "table" and type(r.score) == "number" and r.score == r.score
-      and LB.ValidName(name) and (not shown or shown(name)) then
-      rows[#rows + 1] = {
-        name = name, score = r.score, height = r.height, zone = r.zone, class = r.class, date = r.date,
-      }
-    end
+  for name, r in pairs(Shown(store, me, shown)) do
+    rows[#rows + 1] = {
+      name = name, score = r.score, height = r.height, zone = r.zone, class = r.class, date = r.date,
+    }
   end
   if own and (own.score or 0) > 0 and me then
     rows[#rows + 1] = {
@@ -221,8 +215,6 @@ end
 -- How many other players a store holds (shown ones only, if `shown` is given).
 function LB.Count(store, me, shown)
   local n = 0
-  for name, r in pairs(store) do
-    if name ~= me and type(r) == "table" and (not shown or shown(name)) then n = n + 1 end
-  end
+  for _ in pairs(Shown(store, me, shown)) do n = n + 1 end
   return n
 end
