@@ -140,8 +140,7 @@ Methods.Texture = extend(Region, {
   end,
   SetTexCoord = function(s, ...) s._coords = { ... } end,
   SetBlendMode = function() end,
-  SetVertexColor = function() end,
-  SetRotation = function(s, a) assert(type(a) == "number" and a == a, "rotation is a number") end,
+  SetVertexColor = function(s, r) s._red = r end,
 })
 
 Methods.FontString = extend(Region, {
@@ -209,6 +208,7 @@ Methods.CheckButton = extend(Methods.Button, {
 
 local UIParent = NewObject("Frame")
 
+local addonVersion = "9.9.9"
 local function SetupGlobals(toc)
   _G.UIParent = UIParent
   _G.Minimap = NewObject("Frame", UIParent, "Minimap")
@@ -284,7 +284,7 @@ local function SetupGlobals(toc)
   _G.IsInGroup = function(category) return category ~= 2 and inGroup end
   _G.IsInRaid = function() return false end
   _G.C_ChatInfo.SendChatMessage = function(msg, channel) chatSent[#chatSent + 1] = { msg = msg, channel = channel } end
-  _G.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and "9.9.9" or nil end }
+  _G.C_AddOns = { GetAddOnMetadata = function(_, field) return field == "Version" and addonVersion or nil end }
   if toc == 16001 then
     -- an older options API
     _G.Settings = nil
@@ -311,6 +311,12 @@ local function FireEvent(event, ...)
       f._scripts.OnEvent(f, event, ...)
     end
   end
+end
+
+-- A record as a player with our version sends it (the version is the 8th field).
+local function Ver(text)
+  local _, tabs = text:gsub("\t", "")
+  return text:find("^F?B\t") and tabs == 6 and text .. "\t" .. addonVersion or text
 end
 
 local function TocFiles()
@@ -608,17 +614,42 @@ do
   press(story.nextButton)
   check(engine.chapter == 2 and r.zone.id == "westfall" and r.ground._tex:find("westfall_ground", 1, true), "the next chapter, in its zone")
 
-  -- test mode: every chapter is open and nothing is saved
+  -- a replay shows every feather found so far
+  db.story.done = 4
+  finish(2)
+  local lit = 0
+  for _, t in ipairs(story.doneFeathers) do
+    if t._red == 1 then lit = lit + 1 end
+  end
+  check(lit == 4 and db.story.done == 4, "a replay shows every feather found (" .. lit .. ")")
+  db.story.done = 1
+
+  -- test mode: no chapter can be skipped either; the completed ones are kept, with no best score
   Game:SetTestMode(true)
   Game:ShowStory()
   press(story.nodes[10].button)
+  check(story.picked == 2, "test mode opens no locked chapter")
+  press(story.nodes[1].button)
+  check(story.picked == 1, "a completed chapter can be picked")
+  Game:StartGame(5)
+  check(story.map:IsShown() and engine.chapter ~= 5, "a locked chapter can't be started")
+  db.story.done = 9
+  Game:ShowStory()
   press(story.playButton)
-  check(engine.chapter == 10 and engine.goal == MJ.Config.TEST_ZONE_TARGETS and r.zone.id == "onyxia", "test mode opens every chapter")
+  check(engine.chapter == 10 and engine.goal == MJ.Config.TEST_ZONE_TARGETS and r.zone.id == "onyxia", "test mode has short chapters")
   r:DrawGoal(goal, engine.camera.y)
   check(r.goal._tex:find("pepe_cage", 1, true) and r.chain:IsShown(), "the cage is the last goal")
+  local skin = db.skin
+  db.skin, db.story.done = "dragon", 9
+  Game:ApplySkin()
+  check(MJ.Skins.Current().id ~= "dragon", "the dragon's skin waits for Pepe")
   finish(10)
-  check(story.ending:IsShown() and db.story.done == 1, "test mode saves no progress")
-  check(not story.endReward:IsShown(), "and promises no reward")
+  check(MJ.Skins.Current().id == "dragon", "and is back as soon as he is free")
+  db.skin = skin
+  Game:ApplySkin()
+  check(story.ending:IsShown() and MJ.Story.IsFinished(db.story), "test mode keeps the progress")
+  check(db.story.best[10] == nil, "but no best score")
+  db.story.done = 4
 
   -- a whole short chapter through the UI loop, up to the real goal
   Game:StartGame(5)
@@ -631,6 +662,9 @@ do
     seen = seen or r.goal:IsShown()
   end
   check(engine.state == "won" and seen and story.done:IsShown(), "a chapter played to its feather (" .. engine.state .. ")")
+  check(db.story.done == 5, "its feather is a checkpoint")
+  Game:ShowStory()
+  check(story.picked == 6, "the map goes on from the next chapter")
 
   -- pausing a chapter: Continue after a look at the map
   Game:StartGame(5)
@@ -642,14 +676,10 @@ do
   press(menu.continueButton)
   check(engine.state == "playing" and engine.chapter == 5, "Continue resumes the chapter")
 
-  -- test mode off during a chapter it had opened: it can't be restarted for real
   Game:SetTestMode(false)
-  press(Game.window.restartButton)
-  check(story.map:IsShown() and engine.state ~= "playing" and engine.testMode, "a locked chapter can't be restarted")
-  Game:Resume()
   engine:Finish("won", "chapter")
   press(story.nextButton)
-  check(story.map:IsShown() and db.story.done == 1, "nor can the next one be started")
+  check(engine.state == "playing" and engine.chapter == 6 and not engine.testMode, "its feather opens the next one")
 
   -- the ending: Pepe rides along in Arcade
   Game:StartGame()
@@ -657,16 +687,73 @@ do
   check(not r.pepe:IsShown() and hud.labels.best._text == "Best", "Arcade: no Pepe before the end of the story")
   db.story.done = 9
   finish(10)
-  check(story.ending:IsShown() and MJ.Story.IsFinished(db.story) and story.endReward:IsShown(), "the story ends")
+  check(story.ending:IsShown() and MJ.Story.IsFinished(db.story), "the story ends")
   Game:StartGame()
   Frame(win, 1 / 60)
   check(engine.chapter == nil and r.pepe:IsShown(), "Pepe rides along in Arcade")
+  -- losing: with Pepe he catches Murky; in the story it crashes
+  local function turned(tex) return #tex._coords == 8 and math.abs(tex._coords[2]) > 1e-6 end
+  local function lose()
+    local seen = {}
+    local function shown(list)
+      for _, p in ipairs(list) do if p.tex:IsShown() then return true end end
+      return false
+    end
+    Click(Game)
+    engine.score.targets = 3
+    engine.murky.y = engine:GroundCenter() + 3000
+    engine.camera.y = engine.murky.y - 100
+    engine:StartFall(engine:GroundCenter())
+    for _ = 1, 60 * 6 do
+      if engine.state ~= "playing" then break end
+      Frame(win, 1 / 60)
+      local tex = r.murkyTex:match("murky_(%a+)")
+      seen[tex] = true
+      if tex == "tumble" and turned(r.murky) then seen.turned = true end
+      if r.pepe:IsShown() then seen[r.pepeTex:match("pepe_?%a*$")] = true end
+      if engine.falling and not r.pepe:IsShown() then seen.alone = true end
+      for _, name in ipairs({ "puffs", "clods", "stars", "feathers" }) do
+        if shown(r[name]) then seen[name] = true end
+      end
+    end
+    Frame(win, 1 / 60)
+    seen.clean = not (shown(r.puffs) or shown(r.clods) or shown(r.stars) or shown(r.feathers)) and not turned(r.murky)
+    return seen
+  end
+  local best, list = db.best, db.scores       -- (this game does not count)
+  db.best, db.scores = { score = 0 }, {}
+  local s = lose()
+  db.best, db.scores = best, list
+  check(s.tumble and s.turned and s.hang and s.idle and not s.splat, "Arcade with Pepe: he catches Murky")
+  check(s.alone and s.pepe_up and s.pepe_down and s.feathers and not s.stars, "he is thrown off and flies back")
+  check(engine.state == "gameover" and s.clean and r.pepe:IsShown() and r.pepeTex:find("pepe$"), "and ends on Murky's head")
   Game:StartGame(3)
   Frame(win, 1 / 60)
   check(not r.pepe:IsShown(), "Pepe is not in the story's chapters")
+  s = lose()
+  check(s.tumble and s.turned and s.splat and s.push and s.dizzy and not s.hang, "a chapter: Murky crashes and gets up")
+  check(s.puffs and s.clods and s.stars and not s.feathers and s.clean, "with dust and stars, gone afterwards")
   check(db.best.games == games and #db.scores == scores, "the story touches no record")
   check(created.frames == objects[1] and created.textures == objects[2] and created.fontstrings == objects[3],
     "the story creates no objects")
+  -- a new game while Murky falls, or gets up: the lost run counts first
+  db.best, db.scores = { score = 0 }, {}
+  for i, stage in ipairs({ "falling", "landing" }) do
+    Game:StartGame()
+    Click(Game)
+    engine.score.targets, engine.score.score = 3, 1000 * i
+    engine.murky.y = engine:GroundCenter() + 3000
+    engine:StartFall(engine:GroundCenter())
+    for _ = 1, 60 * 6 do
+      if engine[stage] then break end
+      Frame(win, 1 / 60)
+    end
+    check(engine[stage] and engine.state == "playing", "Murky is " .. stage)
+    Game:OnRestartClicked()
+    check(db.best.score == 1000 * i and #db.scores == i and engine.state == "playing" and not engine.falling
+      and not engine.landing and not menu.results:IsShown(), "restarting while " .. stage .. " keeps the score")
+  end
+  db.best, db.scores = best, list
   -- every chapter has its text
   for _, faction in ipairs({ "Alliance", "Horde" }) do
     for _, id in ipairs(MJ.Zones.Route(faction)) do
@@ -674,6 +761,39 @@ do
     end
   end
   db.story.done, db.story.best = 0, {}
+  Game:StartGame()
+end
+
+-- A jump is drawn: crouched on the target, stretched, and a somersault to either side
+do
+  local r, m = Game.renderer, engine.murky
+  Game:StartGame()
+  Click(Game)
+  local function at(t, facing, flip)
+    engine.bounceTime, engine.flip = t, flip
+    m.facing, m.vx, m.vy = facing, facing * 347, 300
+    r:DrawMurky(engine, engine.camera.y, 0)
+    return r.murky._coords, r.murkyTex:match("murky_(%a+)")
+  end
+  local c, tex = at(0.07, 1, false)
+  check(tex == "crouch" and r.murky._h < r.murky._w and c[1] < c[5], "crouched, facing right")
+  c, tex = at(0.1, -1, false)
+  check(tex == "leap" and r.murky._h > r.murky._w and c[1] > c[5], "stretched, facing left")
+  c, tex = at(0.48, 1, true)
+  check(tex == "tuck" and c[2] > 0.9 and c[4] < 0.1, "upside down halfway through the somersault")
+  c, tex = at(0.6, 1, false)
+  local right = { unpack(c) }
+  c = at(0.6, -1, false)
+  check(tex == "rise" and math.abs(right[1] - c[5]) < 1e-9 and math.abs(right[2] - c[6]) < 1e-9
+    and math.abs(right[3] - c[7]) < 1e-9 and right[2] ~= 0, "it leans forward to both sides")
+  -- the target sinks under Murky and raises two puffs
+  local b = engine.targets.active[1]
+  b.state, b.t = "hit", 0.04
+  r:DrawTargets(engine, engine.camera.y)
+  check(r.jumpPuffs[1].tex:IsShown() and r.targetVis[1].target._w > r.targetVis[1].target._h, "the target gives way")
+  b.t = 0.32
+  r:DrawTargets(engine, engine.camera.y)
+  check(not r.jumpPuffs[1].tex:IsShown() and r.targetVis[1].target._w == r.targetVis[1].target._h, "and is itself again")
   Game:StartGame()
 end
 
@@ -768,6 +888,20 @@ do
   -- every skin: textures on disk, nothing created when switching
   local count = { frames = created.frames, textures = created.textures, fontstrings = created.fontstrings }
   local corner = window.chrome.nine.TL
+
+  -- the dragon's skin is the prize for finishing the story
+  local dragon, story = Game.menu.skinButtons.dragon, MurkyJourneyDB.story
+  local before, done = MurkyJourneyDB.skin, story.done
+  story.done = 9
+  Game:ShowOptions()
+  check(dragon._alpha < 1 and Game.menu.skinLock[1]:IsShown() and Game.menu.skinLock[2]:IsShown(), "the dragon's skin is locked, and says why")
+  dragon._scripts.OnClick(dragon)
+  SlashCmdList.MURKYJOURNEY("skin dragon")
+  check(MurkyJourneyDB.skin == before and _G.__lastChat:find("locked", 1, true), "a locked skin can't be picked")
+  story.done = 10
+  Game:ShowOptions()
+  check(dragon._alpha == 1 and not Game.menu.skinLock[1]:IsShown() and not Game.menu.skinLock[2]:IsShown(), "rescuing Pepe unlocks it")
+
   for _, id in ipairs(MJ.Skins.ORDER) do
     SlashCmdList.MURKYJOURNEY("skin " .. id)
     check(MurkyJourneyDB.skin == id and corner._tex:find("skin_" .. id .. "_win_corner", 1, true) ~= nil,
@@ -779,6 +913,7 @@ do
   for file in pairs(missingAssets) do print("  missing asset: " .. file) end
   check(created.frames == count.frames and created.textures == count.textures
     and created.fontstrings == count.fontstrings, "switching skins creates nothing")
+  story.done = done
   SlashCmdList.MURKYJOURNEY("skin atlantis")
   check(MurkyJourneyDB.skin == "classic", "an unknown skin is refused")
   Game.menu.skinButtons.alliance._scripts.OnClick(Game.menu.skinButtons.alliance)
@@ -802,7 +937,7 @@ do
   local db = MurkyJourneyDB
   local own = db.scores[1]
   local function Msg(text, channel, sender, prefix)
-    FireEvent("CHAT_MSG_ADDON", prefix or "MurkyJ", text, channel, sender)
+    FireEvent("CHAT_MSG_ADDON", prefix or "MurkyJ", Ver(text), channel, sender)
   end
   local function Sent(match, channel)
     for _, m in ipairs(sent) do
@@ -817,7 +952,7 @@ do
   check(Sent("^R$", "GUILD") and Sent("^B\t" .. own.score .. "\t", "GUILD"), "login: request and best sent to the guild")
   local mine = Sent("^B\t", "GUILD")
   local f = LB.Split(mine.text)
-  check(f[4] == own.zone and f[5] == "HUNTER" and LB.ValidId(f[7]), "our record carries zone, class and install id")
+  check(f[4] == own.zone and f[5] == "HUNTER" and LB.ValidId(f[7]) and f[8] == "9.9.9", "our record carries zone, class, install id and version")
 
   -- records from guildmates
   Msg("B\t71330\t688\tungoro\tHUNTER\t1766000000\tabcdef123", "GUILD", "Ramaseca-Realm")
@@ -833,15 +968,19 @@ do
     "bad records, other prefixes and stand-in names are dropped")
   Msg("B\t100\t1\telwynn\t\t\t", "GUILD", "Ramaseca")
   check(db.guild.Ramaseca.score == 71330, "a lower score does not replace a best")
-  -- an alt of Ramaseca's (same install id) is one row, under the latest name
+  -- an alt of Ramaseca's (same install id) is one row, under the name with the better game
   Msg("B\t80000\t700\tungoro\tMAGE\t1766000100\tabcdef123", "GUILD", "Ramalt")
-  check(db.guild.Ramalt and db.guild.Ramalt.score == 80000 and not db.guild.Ramaseca, "alts merge into one row")
+  local function listed(who)
+    for _, row in ipairs(Social.Rows("guild")) do if row.name == who then return true end end
+    return false
+  end
+  check(listed("Ramalt") and not listed("Ramaseca") and db.guild.Ramaseca, "alts merge into one row, and nothing is deleted")
   -- one of our own characters (our install id) is never listed
   Msg("B\t90000\t700\tungoro\tMAGE\t1766000100\t" .. Social.InstallId(), "GUILD", "MyAlt")
   check(not db.guild.MyAlt, "our own alts are not listed")
   -- a copied install id takes nobody's row
   Msg("B\t1\t1\telwynn\t\t1766000200\tabcdef123", "GUILD", "Mallory")
-  check(db.guild.Ramalt and db.guild.Ramalt.score == 80000 and not db.guild.Mallory, "a copied install id takes no row")
+  check(listed("Ramalt") and db.guild.Ramalt.score == 80000 and not listed("Mallory"), "a copied install id takes no row")
   -- a namesake on another realm is another player, and so is our own name there
   Msg("B\t300\t20\telwynn\t\t\t", "GUILD", "Glubglub-OtherRealm")
   Msg("B\t400\t20\telwynn\t\t\t", "GUILD", "Murkfan-OtherRealm")
@@ -894,6 +1033,17 @@ do
   inCombat = false
   Advance(6)
   check(#sent == before + 2, "sent once combat ends")
+  -- sharing turned off while something waits: it is not sent
+  inCombat = true
+  clock = clock + 120
+  Msg("R", "GUILD", "Lumentia")
+  Advance(5)
+  check(#Social.queue == 1, "an answer waits for the end of combat")
+  db.share.guild = false
+  inCombat = false
+  Advance(6)
+  check(#sent == before + 2 and #Social.queue == 0, "and is dropped if sharing was turned off")
+  db.share.guild = true
 
   -- a new guild: the old guild's records go
   guild.name = "Otra Hermandad"
@@ -906,8 +1056,8 @@ do
   FireEvent("FRIENDLIST_UPDATE")
   Advance(3)
   check(Sent("^FR$", "WHISPER") and Sent("^FR$", "WHISPER").target == "Kaelthrin-OtherRealm", "an online friend is asked")
-  FireEvent("CHAT_MSG_ADDON", "MurkyJ", "FB\t82015\t790\tburningsteppes\tDEATHKNIGHT\t1766000000\tzzzzzz999", "WHISPER", "Kaelthrin-OtherRealm")
-  FireEvent("CHAT_MSG_ADDON", "MurkyJ", "FB\t99999\t790\tburningsteppes\t\t\t", "WHISPER", "Stranger")
+  FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("FB\t82015\t790\tburningsteppes\tDEATHKNIGHT\t1766000000\tzzzzzz999"), "WHISPER", "Kaelthrin-OtherRealm")
+  FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("FB\t99999\t790\tburningsteppes\t\t\t"), "WHISPER", "Stranger")
   check(db.friends["Kaelthrin-OtherRealm"] and db.friends["Kaelthrin-OtherRealm"].score == 82015 and not db.friends.Stranger,
     "friends' records kept, strangers' ignored")
   local n = #sent
@@ -1434,7 +1584,7 @@ do  -- names have a surname there, with or without a realm (a shard) behind it
   Advance(20)
   FireEvent("GUILD_ROSTER_UPDATE")
   local function Best(score, sender)
-    FireEvent("CHAT_MSG_ADDON", "MurkyJ", "B\t" .. score .. "\t9\telwynn\t\t\t", "GUILD", sender)
+    FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("B\t" .. score .. "\t9\telwynn\t\t\t"), "GUILD", sender)
   end
   Best(100, "Rama Seca")
   Best(200, "Rama Seca-Shard1")
@@ -1453,15 +1603,94 @@ do  -- names have a surname there, with or without a realm (a shard) behind it
 end
 
 -- Old SavedVariables (dbVersion 1 called the whelps "birds") are migrated ------
-_G.MurkyJourneyDB = { dbVersion = 1, best = { score = 500, height = 40, targets = 9, birds = 3, date = 1, bestHeight = 40, games = 4 } }
+_G.MurkyJourneyDB = { dbVersion = 1, scoresVersion = "9.9.9", best = { score = 500, height = 40, targets = 9, birds = 3, date = 1, bestHeight = 40, games = 4 } }
 created = { frames = 0, textures = 0, fontstrings = 0 }
 MJ = LoadAddon(120107)
 check(MurkyJourneyDB.best.whelps == 3 and MurkyJourneyDB.best.birds == nil and MurkyJourneyDB.best.score == 500
-  and MurkyJourneyDB.dbVersion == 4, "old record migrated (birds -> whelps)")
-check(MurkyJourneyDB.skin == "alliance" and MurkyJourneyDB.share.guild == true and type(MurkyJourneyDB.guild) == "table",
+  and MurkyJourneyDB.dbVersion == 5, "old record migrated (birds -> whelps)")
+check(MurkyJourneyDB.skin == nil and MurkyJourneyDB.share.guild == true and type(MurkyJourneyDB.guild) == "table",
   "new settings get their defaults")
 check(#MurkyJourneyDB.scores == 1 and MurkyJourneyDB.scores[1].score == 500 and MurkyJourneyDB.scores[1].whelps == 3,
   "an old record becomes the first High Score")
+
+-- With no skin picked, each character gets its faction's
+do
+  local function skinOf(faction, db)
+    _G.UnitFactionGroup = function() return faction end
+    _G.MurkyJourneyDB = db
+    MJ = LoadAddon(120107)
+    return MJ.Skins.Current().id
+  end
+  check(skinOf("Alliance") == "alliance" and skinOf("Horde") == "horde" and skinOf("Neutral") == "alliance", "the faction's skin by default")
+  check(MurkyJourneyDB.skin == nil, "and it is not saved: another character gets its own")
+  check(skinOf("Horde", { dbVersion = 4, skin = "alliance" }) == "horde", "the old default was never picked")
+  check(skinOf("Horde", { dbVersion = 5, skin = "alliance" }) == "alliance" and skinOf("Alliance", { dbVersion = 4, skin = "violet" }) == "violet",
+    "a picked skin stays")
+  check(skinOf("Horde", { dbVersion = 5, skin = "dragon", story = { done = 9 } }) == "horde"
+    and skinOf("Horde", { dbVersion = 5, skin = "dragon", story = { done = 10 } }) == "dragon", "the dragon's needs the story finished")
+  -- the faction arrives after the addon has loaded
+  skinOf(nil)
+  _G.UnitFactionGroup = function() return "Horde" end
+  MJ.Game:Show()
+  check(MJ.Skins.Current().id == "horde", "a faction known later is used when the window opens")
+  MJ.Game:Hide()
+  skinOf(nil)
+  _G.UnitFactionGroup = function() return "Horde" end
+  MJ.Game:ShowFlight({ from = "A", to = "B", start = 0, bar = true }, 0)
+  check(MJ.Skins.Current().id == "horde", "and when a flight opens it")
+  _G.UnitFactionGroup = nil
+end
+
+-- Each beta version starts with no scores; the story's chapters and the settings are kept
+do
+  local function Received(text)
+    FireEvent("CHAT_MSG_ADDON", "MurkyJ", text, "GUILD", "Glubglub")
+    return MurkyJourneyDB.guild.Glubglub ~= nil
+  end
+  local function OldDB()
+    return {
+      dbVersion = 4, skin = "horde", best = { score = 500, height = 40, bestHeight = 40, games = 4 },
+      scores = { { score = 500, height = 40, zone = "elwynn", date = 1766000000 } },
+      guild = { Bob = { score = 9, height = 1, zone = "elwynn" } }, friends = { Ann = { score = 9, height = 1, zone = "elwynn" } },
+      story = { done = 3, best = { 100, 200, 300 }, seen = true },
+      flight = { routes = { ["A>B"] = 60 } },
+    }
+  end
+  _G.MurkyJourneyDB = OldDB()
+  addonVersion, _G.__lastChat = "0.6.0-beta", nil
+  MJ = LoadAddon(120107)
+  local db = MurkyJourneyDB
+  check(db.best.score == 0 and db.best.games == 0 and #db.scores == 0 and not next(db.guild) and not next(db.friends)
+    and not next(db.story.best), "a new beta deletes every score")
+  check(db.story.done == 3 and db.story.seen and db.skin == "horde" and db.flight.routes["A>B"] == 60,
+    "the story's chapters, the settings and the flight times are kept")
+  check(_G.__lastChat and _G.__lastChat:find("0.6.0-beta", 1, true), "and says so in the chat")
+
+  check(not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t"), "a record from a version before is dropped")
+  check(not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t0.5.9-beta"), "and one from another beta")
+  check(Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t0.6.0-beta"), "one from the same version is kept")
+
+  db.best.score, db.best.games, db.scores[1], db.story.best[1] = 70, 1, { score = 70, height = 5, zone = "elwynn" }, 80
+  _G.__lastChat = nil
+  MJ = LoadAddon(120107)
+  check(db.best.score == 70 and #db.scores == 1 and db.guild.Glubglub and db.story.best[1] == 80 and not _G.__lastChat,
+    "the same version keeps the scores")
+  addonVersion = "0.6.1-beta"
+  MJ = LoadAddon(120107)
+  check(db.best.score == 0 and #db.scores == 0 and db.story.done == 3, "the next beta deletes them again")
+  db.best.score, db.scores[1] = 70, { score = 70, height = 5, zone = "elwynn" }
+  addonVersion, _G.__lastChat = "1.0.0", nil
+  MJ = LoadAddon(120107)
+  check(db.best.score == 0 and #db.scores == 0 and db.story.done == 3 and _G.__lastChat, "the first final version starts from zero too")
+  check(not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t0.6.1-beta") and not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t"),
+    "and takes no beta's records")
+  check(Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t1.0.1"), "but those of another final version")
+  db.best.score, db.scores[1] = 70, { score = 70, height = 5, zone = "elwynn" }
+  addonVersion = "1.0.1"
+  MJ = LoadAddon(120107)
+  check(db.best.score == 70 and #db.scores == 1 and db.guild.Glubglub, "from one final version to the next nothing is deleted")
+  addonVersion = "9.9.9"
+end
 
 -- Unsupported clients warn once -------------------------------------------------
 _G.__lastChat = nil

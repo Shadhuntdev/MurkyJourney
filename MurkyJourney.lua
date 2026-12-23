@@ -30,13 +30,14 @@ local API = MJ.API
 local Client = MJ.Client
 
 local defaults = {
-  dbVersion = 4,
-  skin = "alliance",       -- UI/Skins.lua
+  dbVersion = 5,
+  -- skin: the one picked in Options; nil: the character's faction's (UI/Skins.lua)
   sideScope = "me",        -- the sidebar's tab: me, guild or friends
   share = { guild = true, friends = true },   -- Social/Social.lua
   guild = {},              -- guildmates' best games, by name (Core/Leaderboard.lua)
   friends = {},            -- friends' best games, by name
   -- guildName, installId are written by Social/Social.lua
+  -- scoresVersion: the addon version the scores were made with (Game:InitDB)
   -- High Scores: the HIGH_SCORES_MAX best games, best first
   -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
   scores = {},
@@ -105,12 +106,25 @@ function Game:InitDB()
   if (db.dbVersion or 0) < 3 and #db.scores == 0 and (db.best.score or 0) > 0 then
     MJ.ScoreManager.AddHighScore(db.scores, db.best, db.best.date)
   end
-  if not MJ.Skins.Valid(db.skin) then
-    db.skin = MJ.Skins.DEFAULT
+  -- up to dbVersion 4 every new player was saved with the Alliance skin, picked or not
+  if db.dbVersion < 5 and db.skin == "alliance" then
+    db.skin = nil
   end
   MurkyJourneyDB.dbVersion = defaults.dbVersion
   self.db = MurkyJourneyDB
-  MJ.Skins.Apply(db.skin)
+  self:ApplySkin()
+  -- each beta version, and the first final one after a beta, starts with no scores; the
+  -- story's chapters are kept. (No scoresVersion: made before it existed, by a beta.)
+  local version = API.AddonVersion()
+  if version and db.scoresVersion ~= version and (API.IsBeta() or API.IsBeta(db.scoresVersion or "beta")) then
+    local had = (db.best.games or 0) > 0 or #db.scores > 0 or next(db.story.best) ~= nil
+    self:ResetRecord()
+    db.guild, db.friends, db.story.best = {}, {}, {}
+    if had then
+      Print(L.SCORES_NEW_BETA:format(version))
+    end
+  end
+  db.scoresVersion = version or db.scoresVersion
 end
 
 -- Builds the window, renderer, HUD and menus (once).
@@ -199,17 +213,23 @@ end
 
 -- chapter: the story chapter to play; nil for Arcade.
 function Game:StartGame(chapter)
-  -- a chapter opened by test mode stays closed once it is off (Restart, Next...)
-  if chapter and chapter > MJ.Story.Open(self.db.story, self.db.testMode) then
+  -- no chapter can be skipped
+  if chapter and chapter > MJ.Story.Open(self.db.story) then
     self:ShowStory()
     return
   end
   self:Build()
+  -- a run already lost (Murky falling or getting up) counts before the next one starts
+  if self.engine.falling or self.engine.landing then
+    self.engine:GameOver("fall")
+  end
   self.engine.testMode = self.db.testMode and true or false
   self.menu:HideAll()
   self.renderer:ClearPopups()
+  local pepe = not chapter and MJ.Story.IsFinished(self.db.story)
+  self.renderer.pepeFree = pepe
+  self.engine.rescue = pepe       -- he catches Murky at the end of the fall
   self.engine:Start(chapter)
-  self.renderer.pepeFree = not chapter and MJ.Story.IsFinished(self.db.story)
   self.renderer:ResetZones(chapter)
   if chapter then
     self.menu.story:SetChapter(chapter, self.renderer.zone, self.engine.goal)
@@ -227,7 +247,7 @@ function Game:ShowStory()
     self.engine:Pause()
   end
   self.menu:HideAll()
-  self.menu.story:ShowMap(self.db.story, self.db.testMode)
+  self.menu.story:ShowMap(self.db.story)
 end
 
 function Game:ShowStoryIntro()
@@ -244,18 +264,17 @@ function Game:CloseStoryIntro()
   self:ShowStory()
 end
 
--- The goal of a chapter was reached: keep the progress (not in test mode) and show it.
+-- The goal of a chapter was reached: keep the progress and show it. Test mode's
+-- short chapters give no best score.
 function Game:OnChapterDone(results)
   local engine = self.engine
-  local isBest = false
-  if not engine.testMode then
-    isBest = MJ.Story.Complete(self.db.story, engine.chapter, results.score)
-  end
+  local isBest = MJ.Story.Complete(self.db.story, engine.chapter, engine.testMode and 0 or results.score)
+  self:ApplySkin()       -- (a dragon's skin picked before it was locked is back)
   self.menu:HideAll()
   if engine.chapter == MJ.Story.COUNT then
-    self.menu.story:ShowEnd(MJ.Story.IsFinished(self.db.story))
+    self.menu.story:ShowEnd()
   else
-    self.menu.story:ShowDone(engine.chapter, self.renderer.zone, results, isBest)
+    self.menu.story:ShowDone(engine.chapter, self.renderer.zone, results, isBest, self.db.story.done)
   end
 end
 
@@ -294,8 +313,16 @@ function Game:ShowOptions()
 end
 
 -- Switches the skin (UI/Skins.lua): only colors and textures change.
+function Game:ApplySkin()
+  local id = MJ.Skins.Choose(self.db.skin, self.db.story)
+  if id ~= MJ.Skins.Current().id then
+    MJ.Skins.Apply(id)
+  end
+end
+
 function Game:SetSkin(id)
-  self.db.skin = MJ.Skins.Apply(id)
+  self.db.skin = id
+  self:ApplySkin()
   if self.built and self.menu.options:IsShown() then
     self.menu:RefreshOptions()
   end
@@ -402,6 +429,7 @@ function Game:ShowFlight(flight, elapsed)
   self.flight = flight
   self.db.flight.active = flight
   if flight.bar then
+    self:ApplySkin()     -- (as in Show)
     self:Build()
     MJ.MainWindow.SetFlightBar(self.window, true)
     self.flightBar:Start(flight, elapsed)
@@ -530,6 +558,7 @@ function Game:OnWindowHidden()
 end
 
 function Game:Show()
+  self:ApplySkin()       -- (the faction may not be known yet when the addon loads)
   self:Build()
   self.window.frame:Show()
 end
@@ -631,7 +660,9 @@ SlashCmdList.MURKYJOURNEY = function(msg)
     Game:Show()
     Game:ShowOptions()
   elseif cmd == "skin" then
-    if MJ.Skins.Valid(arg) then
+    if MJ.Skins.Valid(arg) and MJ.Skins.IsLocked(arg, Game.db.story) then
+      Print(L.SKIN_LOCKED:format(L[MJ.Skins.Get(arg).nameKey]))
+    elseif MJ.Skins.Valid(arg) then
       Game:SetSkin(arg)
       Print(L.SKIN_SET:format(L[MJ.Skins.Get(arg).nameKey]))
     else

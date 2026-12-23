@@ -361,3 +361,9 @@ function API.AddonVersion()
   local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
   return get and get(addonName, "Version") or nil
 end
+
+-- Scores only last one beta version (Game:InitDB, Social/Social.lua).
+-- version: ours if not given.
+function API.IsBeta(version)
+  return (version or API.AddonVersion() or ""):find("beta", 1, true) ~= nil
+end

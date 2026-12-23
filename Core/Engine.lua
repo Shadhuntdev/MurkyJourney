@@ -13,8 +13,10 @@
       the player clicks (engine:Jump()). Until the first target, landing on
       the snow puts it back on its feet, ready for another click.
     - Falling out of the bottom of the view does not end the run at once:
-      Murky falls (faster and faster) all the way back to the start,
-      and the run ends when it lands (self.falling).
+      Murky falls (faster and faster) all the way back to the start
+      (self.falling), crashes and gets up (self.landing), and the run ends.
+      With Pepe along (self.rescue, set by the controller) he catches Murky
+      just above the ground and sets it down.
 
   The UI calls engine:Update(elapsed, cursorX) from its single OnUpdate.
   The engine accumulates the elapsed time and advances the world in fixed
@@ -56,7 +58,8 @@ function Engine.New(rng)
   e.score = SM.New()
   e.time = 0
   e.acc = 0
-  e.jumpTimer = 0
+  e.bounceTime = math.huge        -- seconds since the last bounce (for the animation)
+  e.flip = false                  -- ...and whether it is a somersault
   e.lead = 0
   e.progress = 0
   e:PlaceAtStart()
@@ -87,6 +90,7 @@ function Engine:PlaceAtStart()
   self.targetX = m.x
   self.onGround = true
   self.falling = false
+  self.landing = nil              -- seconds since it crashed, or since Pepe caught it
   Camera.Reset(self.camera)
 end
 
@@ -98,7 +102,7 @@ function Engine:Start(chapter)
   self.progress = 0               -- how far along the path the last target hit was
   self.time = 0
   self.acc = 0
-  self.jumpTimer = 0
+  self.bounceTime, self.flip = math.huge, false
   self.lastTargetY = nil
   self:PlaceAtStart()             -- standing on the snow: the first jump waits for a click
   local m = self.murky
@@ -117,21 +121,25 @@ end
 -- mode (self.testMode) a click in mid-air bounces like a target, with no points,
 -- but not above the goal of a story chapter: Murky would fly past it.
 function Engine:Jump()
-  if self.state ~= "playing" or self.falling then
+  if self.state ~= "playing" or self.falling or self.landing then
     return false
   end
   local m = self.murky
   if self.onGround and self.score.targets == 0 then
     self.onGround = false
-    Physics.Impulse(m, C.GROUND_HOP_V)
+    self:Bounce(C.GROUND_HOP_V, false)
   elseif self.testMode and not self.onGround and m.y < (self.targets.goalY or math.huge) then
-    Physics.Impulse(m, self:BounceSpeed(m.y, m.y))
+    self:Bounce(self:BounceSpeed(m.y, m.y), false)
   else
     return false
   end
-  self.jumpTimer = C.JUMP_ANIM_TIME
   self:Emit("hop")
   return true
+end
+
+function Engine:Bounce(v, flip)
+  Physics.Impulse(self.murky, v)
+  self.bounceTime, self.flip = 0, flip
 end
 
 -- Waiting on the snow for the first click?
@@ -210,9 +218,14 @@ function Engine:Step(dt)
 
   local ground = self:GroundCenter()
 
+  if self.landing then
+    self:StepLanding(dt, ground)
+    return
+  end
+
   -- 1. Murky movement
   Physics.FollowX(m, self.targetX, dt, half, C.FIELD_W - half)
-  if self.jumpTimer > 0 then self.jumpTimer = self.jumpTimer - dt end
+  self.bounceTime = self.bounceTime + dt
 
   if self.falling then
     self:StepFall(dt, ground)
@@ -231,7 +244,7 @@ function Engine:Step(dt)
     m.y, m.vy = ground, 0
     Physics.StopLaunch(m)
     if sm.targets > 0 then
-      self:GameOver("ground")
+      self:StartLanding(ground, "ground")
       return
     end
     self.onGround = true
@@ -250,8 +263,7 @@ function Engine:Step(dt)
       b.state = "hit"
       b.t = 0
       -- (siblings of a fork, almost at the same height, do not count as "above")
-      Physics.Impulse(m, self:BounceSpeed(m.y, b.y + C.SIBLING_DY))
-      self.jumpTimer = C.JUMP_ANIM_TIME
+      self:Bounce(self:BounceSpeed(m.y, b.y + C.SIBLING_DY), self.rng() < C.JUMP_FLIP_CHANCE)
       self.lastTargetY = b.y
       if b.path > self.progress then self.progress = b.path end
       local points = SM.AddTarget(sm)
@@ -272,8 +284,7 @@ function Engine:Step(dt)
     if b.state == "fly" and m.y < (self.targets.goalY or math.huge) and Collision.BodyHits(m, b) then
       b.state = "hit"
       b.t = 0
-      Physics.Impulse(m, self:BounceSpeed(m.y, m.y))
-      self.jumpTimer = C.JUMP_ANIM_TIME
+      self:Bounce(self:BounceSpeed(m.y, m.y), true)
       local newScore = SM.ApplyWhelp(sm)
       self:Emit("whelp", b, newScore)
       break
@@ -297,27 +308,73 @@ function Engine:StartFall(ground)
   local m = self.murky
   self.falling = true
   Physics.StopLaunch(m)
-  local d = m.y - ground
+  local floorY = ground + (self.rescue and C.RESCUE_H or 0)
+  self.fallFloor = floorY
+  local d = m.y - floorY
+  self.fallTime, self.fallTotal = 0, 0
+  if d <= 0 then                  -- already lower than where Pepe catches it
+    self:Emit("fall")
+    self:StartLanding(ground, "fall")
+    return
+  end
   local T = C.FALL_TIME_BASE + d / C.FALL_TIME_PER_PX
   if T < C.FALL_TIME_MIN then T = C.FALL_TIME_MIN elseif T > C.FALL_TIME_MAX then T = C.FALL_TIME_MAX end
   local v0 = m.vy < 0 and -m.vy or 0
   local a = 2 * (d - v0 * T) / (T * T)
   if a < C.GRAVITY then a = C.GRAVITY end
   self.fallAccel = a
+  self.fallTotal = (math.sqrt(v0 * v0 + 2 * a * d) - v0) / a
   self:Emit("fall")
 end
 
 function Engine:StepFall(dt, ground)
   local m = self.murky
+  self.fallTime = self.fallTime + dt
   m.vy = m.vy - self.fallAccel * dt
   m.y = m.y + m.vy * dt
-  if m.y <= ground then
-    m.y, m.vy = ground, 0
-    Camera.FollowFall(self.camera, m.y, dt)
-    self:GameOver("fall")
-    return
+  if m.y <= self.fallFloor then
+    m.y = self.fallFloor
+    self:StartLanding(ground, "fall")
   end
-  Camera.FollowFall(self.camera, m.y, dt)
+  Camera.FollowFall(self.camera, m.y, m.vy, dt)
+end
+
+function Engine:StartLanding(ground, reason)
+  local m = self.murky
+  m.vx, m.vy = 0, 0
+  self.falling = false
+  self.landing = 0
+  self.landReason = reason
+  self.caughtAt = m.y - ground
+end
+
+-- Height over the ground t seconds after Pepe caught Murky at height h.
+local function RescueHeight(t, h)
+  local dip, bob = math.min(h, C.RESCUE_DIP_H), C.RESCUE_BOB_H
+  if t < C.RESCUE_DIP_TIME then
+    return h - (h - dip) * math.sin(t / C.RESCUE_DIP_TIME * math.pi / 2)
+  end
+  local k
+  if t < C.RESCUE_BOB_TIME then
+    k = (t - C.RESCUE_DIP_TIME) / (C.RESCUE_BOB_TIME - C.RESCUE_DIP_TIME)
+    return dip + (bob - dip) * k * k * (3 - 2 * k)
+  elseif t < C.RESCUE_DOWN_TIME then
+    k = (t - C.RESCUE_BOB_TIME) / (C.RESCUE_DOWN_TIME - C.RESCUE_BOB_TIME)
+    return bob * (1 - k * k * (3 - 2 * k))
+  end
+  return 0
+end
+
+function Engine:StepLanding(dt, ground)
+  local m = self.murky
+  local t = self.landing + dt
+  self.landing = t
+  m.y = ground + (self.rescue and RescueHeight(t, self.caughtAt) or 0)
+  Camera.FollowFall(self.camera, m.y, 0, dt)
+  if t >= (self.rescue and C.RESCUE_TIME or C.LAND_TIME) then
+    self.landing = nil
+    self:GameOver(self.landReason)
+  end
 end
 
 -- Bounce speed so the apex lets Murky land on the JUMP_TARGETS-th target
@@ -395,15 +452,25 @@ end
 -- Murky animation:
 --   "idle"  title screen, or standing still on the snow (also on the results screen)
 --   "run"   run cycle while moving sideways (the sprite is flipped by direction)
---   "rise" / "apex" / "fall"  jump animation, by vertical speed
--- Right after a bounce the jump animation plays for JUMP_ANIM_TIME even when
--- moving sideways, so every jump reads clearly.
+--   "tumble"  spinning out of control after a miss
+--   "splat" / "push" / "dizzy"  the crash and getting up; "hang"  held by Pepe
+--   "crouch" / "leap" / "flip"  the start of a jump: squashed, stretched, somersault
+--   "rise" / "apex" / "fall"  the rest of it, by vertical speed
 function Engine:GetMurkyAnim()
   local m = self.murky
   if self.state == "menu" then
     return "idle"
   end
-  if self.falling or (self.state == "gameover" and m.y > self:GroundCenter() + 0.5) then
+  if self.falling then
+    return "tumble"
+  end
+  local t = self.landing
+  if t and self.rescue then
+    return t < C.RESCUE_DOWN_TIME and "hang" or "idle"
+  elseif t then
+    return t < C.SPLAT_TIME and "splat" or t < C.PUSH_TIME and "push" or "dizzy"
+  end
+  if (self.state == "gameover" and m.y > self:GroundCenter() + 0.5) then
     return "fall"
   end
   if self.onGround or self.state == "gameover" then
@@ -412,10 +479,21 @@ function Engine:GetMurkyAnim()
     end
     return "idle"
   end
-  if self.jumpTimer <= 0 and (m.vx >= C.RUN_ANIM_MIN_VX or m.vx <= -C.RUN_ANIM_MIN_VX) then
-    return "run"
+  if self.state == "won" then
+    return "apex"
+  end
+  t = self.bounceTime
+  if t < C.JUMP_CROUCH_TIME then
+    return "crouch"
+  elseif t < C.JUMP_LEAP_TIME then
+    return "leap"
+  elseif self.flip and t < C.JUMP_FLIP_TIME then
+    return "flip"
   end
   if m.vy > C.APEX_VY then
+    if t < C.JUMP_LEAP_LONG then
+      return "leap"
+    end
     return "rise"
   elseif m.vy < -C.APEX_VY then
     return "fall"

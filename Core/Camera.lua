@@ -63,8 +63,10 @@ function Camera.Update(cam, murkyY, dt, baseY)
 end
 
 -- After losing: follow the falling Murky closely all the way down.
-function Camera.FollowFall(cam, murkyY, dt)
+-- vy: its speed; the camera moves along with it, so it does not lag behind.
+function Camera.FollowFall(cam, murkyY, vy, dt)
   local H = C.FIELD_H
+  cam.y = cam.y + vy * dt
   local desired = murkyY - H * C.FALL_CAMERA
   cam.y = cam.y + (desired - cam.y) * (1 - exp(-10 * dt))
   -- keep Murky inside the view while the camera catches up

@@ -43,10 +43,14 @@ To replace a sprite with hand-made art, keep the **name, size and format**. The 
 | `plaguelands_sky.tga`, `plaguelands_far.tga`, `plaguelands_ground.tga` | 512×512, 512×128, 512×128 | Eastern Plaguelands: sickly sky, ruined walls, dead trees, green fog / dead trees, ruin / grey earth, plague puddles, mushrooms | as `bg_sky`, `trees_far`, `ground` |
 | `onyxia_sky.tga`, `onyxia_far.tga`, `onyxia_ground.tga` | 512×512, 512×128, 512×128 | Onyxia's Lair: cavern, lava falls, Onyxia with her wings open / rock spikes, eggs / basalt with lava cracks, eggs | as `bg_sky`, `trees_far`, `ground` |
 | `pepe.tga`, `pepe_happy.tga` | 128×128 | Pepe, the little red bird (original art, `scripts/story.py`): sitting / free, on the ending | 18×18 on Murky's head, larger on the story's screens |
+| `pepe_up.tga`, `pepe_down.tga` | 128×128 | Pepe flying, wing up / down, drawn at 72% of the texture so it can be turned | 27×27 |
+| `murky_tumble1.tga`, `murky_tumble2.tga`, `murky_splat.tga`, `murky_push.tga`, `murky_dizzy.tga`, `murky_hang.tga` | 128×128 | losing (`scripts/fall.py`): spinning, flat on the ground, pushing up, dizzy, held by Pepe; drawn at 72% of the texture so they can be turned, always facing right | 54×54 |
+| `murky_crouch.tga`, `murky_leap.tga`, `murky_tuck.tga` | 128×128 | the start of a jump (`scripts/fall.py`): squashed on the target, stretched, and curled up for the somersault; also at 72% of the texture | 54×54 |
+| `puff.tga`, `clod.tga`, `star.tga` | 64×64, 32×32, 64×64 | the jump (`puff`) and the crash: dust and clods (white, tinted with the zone's `dust` color) and dizzy stars | 9–30, 5–10, 7–11 |
 | `pepe_cage.tga` | 128×128 | Pepe in his cage: the goal of the last chapter | 64×64 |
 | `feather.tga` | 64×64 | Pepe's feather: the goal of the other chapters | 34×34 |
 
-Murky is drawn in profile, facing right, by `scripts/murky-profile.py` (called from `build-assets.py`). The renderer flips every frame horizontally with `SetTexCoord` when Murky moves left. To replace the art, keep the 10 Murky frames with the same names and poses: 4 run frames, rise/apex/fall, and 3 idle frames (2 breathing + blink).
+Murky is drawn in profile, facing right, by `scripts/murky-profile.py` (called from `build-assets.py`). The renderer turns every frame, and flips it when Murky moves left, with `SetTexCoord`; keep the outermost pixels transparent (`build-assets.py` clears them). To replace the art, keep the 10 Murky frames with the same names and poses: 4 run frames, rise/apex/fall, and 3 idle frames (2 breathing + blink).
 
 **Zones.** Every zone has the same three layers as the winter scenery, with the same sizes and the ground surface at the same height, drawn by `scripts/zones.py` (`build-assets.py` calls it). The sky texture also holds the far landscape at its bottom, because it is the only layer seen during the whole climb. The columns above read sky / far / ground. Winterspring uses `bg_sky`, `trees_far` and `ground`. `python scripts/zones.py [zone…]` writes previews to `Images/zones/` (left: the start; right: the climb).
 

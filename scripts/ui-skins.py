@@ -78,19 +78,21 @@ class Img:
 # esquinas (None: sin gemas); btn1 / btn2: (arriba, medio, abajo) y contorno; ribbon: cuerpo y colas.
 SKINS = {
     "alliance": dict(
-        outline=(18, 33, 61), bevel=((124, 195, 245), (37, 96, 159)), line=(190, 230, 255, 150),
-        inner=(18, 33, 61), radius=20, pradius=11, gem=None,
-        btn1=((255, 176, 113), (240, 128, 60), (217, 101, 47)), btn1_out=(18, 33, 61),
-        btn2=((143, 208, 255), (61, 132, 207), (44, 102, 168)), btn2_out=(18, 33, 61),
-        btn_radius=32, ribbon=((249, 154, 85), (240, 128, 60), (217, 101, 47)), tail=(201, 86, 43),
-        ribbon_out=(18, 33, 61), tails=True),
+        # azul real y oro, como el emblema de la Alianza
+        outline=(8, 18, 48), bevel=((246, 222, 142), (150, 106, 32)), line=(255, 240, 190, 170),
+        inner=(8, 18, 48), radius=20, pradius=11, gem=None,
+        btn1=((250, 224, 138), (219, 172, 66), (160, 114, 36)), btn1_out=(8, 18, 48),
+        btn2=((86, 128, 216), (38, 74, 158), (20, 44, 108)), btn2_out=(201, 158, 62),
+        btn_radius=32, ribbon=((62, 100, 190), (32, 62, 142), (18, 38, 98)), tail=(16, 32, 82),
+        ribbon_out=(201, 158, 62), tails=True),
     "horde": dict(
-        outline=(42, 13, 10), bevel=((224, 98, 74), (122, 26, 18)), line=(255, 190, 160, 140),
-        inner=(42, 13, 10), radius=20, pradius=11, gem=None,
-        btn1=((255, 207, 106), (232, 165, 48), (184, 118, 26)), btn1_out=(42, 13, 10),
-        btn2=((224, 98, 74), (168, 40, 28), (122, 26, 18)), btn2_out=(42, 13, 10),
-        btn_radius=32, ribbon=((96, 86, 78), (58, 50, 44), (38, 32, 27)), tail=(29, 24, 20),
-        ribbon_out=(42, 13, 10), tails=True),
+        # rojo sangre, hierro y hueso, como el emblema de la Horda
+        outline=(18, 11, 9), bevel=((186, 174, 164), (66, 55, 48)), line=(196, 52, 34, 255),
+        inner=(18, 11, 9), radius=20, pradius=11, gem=None,
+        btn1=((224, 84, 62), (172, 36, 22), (112, 18, 10)), btn1_out=(18, 11, 9),
+        btn2=((122, 108, 98), (72, 60, 52), (42, 33, 28)), btn2_out=(18, 11, 9),
+        btn_radius=32, ribbon=((196, 58, 40), (146, 28, 17), (96, 15, 8)), tail=(78, 13, 8),
+        ribbon_out=(142, 130, 120), tails=True),
     "violet": dict(
         outline=(28, 15, 51), bevel=((199, 155, 242), (90, 44, 156)), line=(230, 205, 255, 150),
         inner=(28, 15, 51), radius=20, pradius=11, gem=None,

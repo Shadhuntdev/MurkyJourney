@@ -20,28 +20,30 @@ local L = MJ.L
 local Zones = {}
 MJ.Zones = Zones
 
-local WINTER = { sky = "bg_sky", far = "trees_far", ground = "ground", snow = true }
+-- dust: color of the cloud Murky raises when it crashes on the ground
+local SNOW = { 0.93, 0.96, 1 }
+local WINTER = { dust = SNOW, sky = "bg_sky", far = "trees_far", ground = "ground", snow = true }
 
-local function Drawn(id, snow)
-  return { sky = id .. "_sky", far = id .. "_far", ground = id .. "_ground", snow = snow }
+local function Drawn(id, r, g, b)
+  return { dust = { r, g, b }, sky = id .. "_sky", far = id .. "_far", ground = id .. "_ground", snow = false }
 end
 
 -- id -> textures; "snow" turns the falling snow on.
 local DEFS = {
-  elwynn = Drawn("elwynn", false),
-  durotar = Drawn("durotar", false),
-  westfall = Drawn("westfall", false),
-  duskwood = Drawn("duskwood", false),
-  barrens = Drawn("barrens", false),
-  thousandneedles = Drawn("thousandneedles", false),
-  stranglethorn = Drawn("stranglethorn", false),
-  tanaris = Drawn("tanaris", false),
-  ungoro = Drawn("ungoro", false),
-  burningsteppes = Drawn("burningsteppes", false),
-  plaguelands = Drawn("plaguelands", false),
-  onyxia = Drawn("onyxia", false),
+  elwynn = Drawn("elwynn", 0.73, 0.62, 0.42),
+  durotar = Drawn("durotar", 0.80, 0.46, 0.28),
+  westfall = Drawn("westfall", 0.82, 0.66, 0.40),
+  duskwood = Drawn("duskwood", 0.42, 0.42, 0.46),
+  barrens = Drawn("barrens", 0.82, 0.62, 0.36),
+  thousandneedles = Drawn("thousandneedles", 0.86, 0.60, 0.40),
+  stranglethorn = Drawn("stranglethorn", 0.56, 0.46, 0.32),
+  tanaris = Drawn("tanaris", 0.94, 0.80, 0.52),
+  ungoro = Drawn("ungoro", 0.58, 0.50, 0.34),
+  burningsteppes = Drawn("burningsteppes", 0.46, 0.36, 0.34),
+  plaguelands = Drawn("plaguelands", 0.62, 0.58, 0.44),
+  onyxia = Drawn("onyxia", 0.59, 0.44, 0.41),
   winterspring = { sky = "winterspring_sky", far = "winterspring_far", ground = "winterspring_ground",
-    snow = true, wind = true },
+    snow = true, wind = true, dust = SNOW },
 }
 
 local cache = {}
@@ -61,6 +63,7 @@ function Zones.Get(id)
     ground = API.Asset(def.ground),
     snow = def.snow,
     wind = def.wind,
+    dust = def.dust,
   }
   return cache[id]
 end

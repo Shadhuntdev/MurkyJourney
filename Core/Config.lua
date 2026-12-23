@@ -53,6 +53,20 @@ MJ.Config = {
   FALL_TIME_MIN = 0.9,
   FALL_TIME_MAX = 3.2,
   FALL_CAMERA = 0.45,      -- while falling Murky is kept at this fraction of the field
+  -- The landing (seconds since it hit the ground): flat on it, pushing up, dizzy on
+  -- its feet, then the run ends and Murky follows the mouse again.
+  SPLAT_TIME = 0.55,
+  PUSH_TIME = 0.9,
+  LAND_TIME = 1.25,
+  -- With Pepe along (engine.rescue) he catches Murky this high instead (px over the
+  -- ground); seconds since then: a dip, a rebound, down on its feet, Pepe on its head.
+  RESCUE_H = 120,
+  RESCUE_DIP_H = 25,
+  RESCUE_BOB_H = 70,
+  RESCUE_DIP_TIME = 0.2,
+  RESCUE_BOB_TIME = 0.55,
+  RESCUE_DOWN_TIME = 1.45,
+  RESCUE_TIME = 1.75,
   GROUND_Y = 45,           -- height of the snow surface in the world
 
   -- Horizontal control (Murky chases the cursor)
@@ -157,7 +171,14 @@ MJ.Config = {
   HEIGHT_UNIT = 32,        -- world pixels per displayed "yard"
 
   -- Murky animation
-  JUMP_ANIM_TIME = 0.35,   -- after a bounce the jump animation wins over the run cycle
+  -- A jump (seconds since the bounce): crouched on the target, stretched (longer when
+  -- there is no somersault), and the somersault until JUMP_FLIP_TIME. Whelps always
+  -- give a somersault, targets only now and then.
+  JUMP_CROUCH_TIME = 0.08,
+  JUMP_LEAP_TIME = 0.24,
+  JUMP_LEAP_LONG = 0.42,
+  JUMP_FLIP_TIME = 0.72,
+  JUMP_FLIP_CHANCE = 0.05,
   RUN_ANIM_MIN_VX = 60,    -- horizontal speed that switches to the run cycle
   APEX_VY = 160,           -- |vy| below this shows the apex frame
   RUN_FPS_MIN = 3,         -- run cycle frames per second when it starts moving...

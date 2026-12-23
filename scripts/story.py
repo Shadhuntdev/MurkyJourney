@@ -1,6 +1,7 @@
 """MurkyJourney - personajes y objetos del modo historia (arte original).
 
   pepe, pepe_happy  128x128  Pepe, el pajarito amigo de Murky (posado / libre)
+  pepe_up, pepe_down 128x128 Pepe volando, ala arriba / abajo (reducido a PAD, ver scripts/fall.py)
   pepe_cage         128x128  la jaula con Pepe: la meta del ultimo capitulo
   feather            64x64   la pluma de Pepe: la meta de los demas capitulos
 
@@ -19,7 +20,7 @@ Canvas, Ellipse, Capsule, Poly, mix = ba.Canvas, ba.Ellipse, ba.Capsule, ba.Poly
 INK = (52, 22, 14)
 
 
-def draw_pepe(cv, x=0.0, y=0.0, k=1.0, happy=False, sad=False):
+def draw_pepe(cv, x=0.0, y=0.0, k=1.0, happy=False, sad=False, wing=None):
     """Pajarito redondo naranja rojizo, cara y panza crema, copete, pico y patas azules."""
     P = lambda d: Poly(pts(d, x, y, k))
     E = lambda cx, cy, rx, ry, a=0.0: Ellipse(x + cx * k, y + cy * k, rx * k, ry * k, a)
@@ -38,7 +39,9 @@ def draw_pepe(cv, x=0.0, y=0.0, k=1.0, happy=False, sad=False):
     cv.fill(E(56, 70, 19, 16), cream)
     cv.fill(E(64, 44, 17, 14), cream)
     cv.fill(E(50, 24, 11, 5, -0.3), (252, 142, 62), alpha=0.8)
-    wing = "M20 48 Q36 42 43 56 Q42 74 22 82 L25 75 L15 76 L19 68 L12 66 Q12 54 20 48 Z"
+    folded = "M20 48 Q36 42 43 56 Q42 74 22 82 L25 75 L15 76 L19 68 L12 66 Q12 54 20 48 Z"
+    if wing is None:
+        wing = folded
     if happy:
         wing = "M34 62 Q24 62 14 48 Q8 38 2 22 L12 27 L12 17 L21 25 L24 17 Q38 34 42 52 Z"
     cv.fill(P(wing), INK, expand=2.0 * k)
@@ -66,19 +69,30 @@ def pepe(happy=False):
     return cv
 
 
+WINGS = {"up": "M40 66 Q26 64 14 48 Q4 32 0 10 L12 18 L14 6 L25 17 L30 8 Q44 30 46 54 Z",
+         "down": "M44 50 Q28 46 14 58 Q4 72 2 96 L13 88 L17 99 L26 88 L33 95 Q48 78 47 58 Z"}
+
+
+def pepe_fly(wing, pad=0.72):
+    """Volando; con margen, para que las esquinas no se corten al girarlo."""
+    cv = Canvas(128, 128, 100, 100, ss=4)
+    draw_pepe(cv, 50 - 44 * pad, 50 - 47 * pad, 0.95 * pad, wing=WINGS[wing])
+    return cv
+
+
 def cage():
     """Jaula colgante con Pepe: es el ultimo objetivo de la guarida."""
     cv = Canvas(128, 128, 100, 100, ss=4)
     ink, iron, gold = (30, 18, 20), (112, 98, 100), (236, 176, 66)
     cv.fill(Ellipse(50, 56, 33, 36), (40, 20, 26), alpha=0.55)
-    draw_pepe(cv, 19, 26, 0.62, sad=True)
-    bars = [(-31, -12), (-17, -6), (17, 6), (31, 12)]        # sin barra central: tapaba la cara
-    for w, col in ((2.9, ink), (1.5, iron)):
+    draw_pepe(cv, 21, 26, 0.62, sad=True)
+    bars = [(x, x * 0.39) for x in (-31, -20.7, -10.3, 0, 10.3, 20.7, 31)]   # pasan entre los ojos
+    for w, col in ((1.5, ink), (0.8, iron)):
         for bx, tx in bars:
             cv.fill(Capsule(50 + bx, 84, 50 + bx, 48, w), col)
-            for (ax, ay), (cx, cy) in zip(*(lambda q: (q, q[1:]))(pts("M%d 48 Q%d 24 %d 17" % (50 + bx, 50 + bx, 50 + tx)))):
+            for (ax, ay), (cx, cy) in zip(*(lambda q: (q, q[1:]))(pts("M%.1f 48 Q%.1f 24 %.1f 17" % (50 + bx, 50 + bx, 50 + tx)))):
                 cv.fill(Capsule(ax, ay, cx, cy, w), col)
-    for x0, y0, x1, y1, r in ((16, 86, 84, 86, 4.2), (18, 50, 82, 50, 2.0), (38, 16, 62, 16, 3.2)):
+    for x0, y0, x1, y1, r in ((16, 86, 84, 86, 4.2), (20, 38, 80, 38, 2.0), (38, 16, 62, 16, 3.2)):
         cv.fill(Capsule(x0, y0, x1, y1, r + 1.5), ink)
         cv.fill(Capsule(x0, y0, x1, y1, r), gold)
     cv.fill(ba.Arc(50, 7, 4.6, 2.8, 0, 359), ink)
@@ -100,4 +114,5 @@ def feather():
 
 
 def jobs():
-    return [("pepe", pepe), ("pepe_happy", lambda: pepe(True)), ("pepe_cage", cage), ("feather", feather)]
+    return [("pepe", pepe), ("pepe_happy", lambda: pepe(True)), ("pepe_cage", cage),
+            ("pepe_up", lambda: pepe_fly("up")), ("pepe_down", lambda: pepe_fly("down")), ("feather", feather)]

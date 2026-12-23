@@ -235,10 +235,10 @@ function Screens:CreateMap(field)
   intro:SetPoint("TOPLEFT", 16, -16)
 end
 
--- save: MurkyJourneyDB.story; testMode: every chapter is open.
-function Screens:ShowMap(save, testMode)
+-- save: MurkyJourneyDB.story.
+function Screens:ShowMap(save)
   self.save = save
-  self.open = Story.Open(save, testMode)
+  self.open = Story.Open(save)
   self.picked = math.min(save.done + 1, Story.COUNT)
   local route = Route()
   for i, node in ipairs(self.nodes) do
@@ -335,12 +335,13 @@ function Screens:CreateDone(field)
   map:SetPoint("TOP", nextOne, "BOTTOM", 0, -10)
 end
 
-function Screens:ShowDone(chapter, zone, results, isBest)
+-- done: the highest chapter completed (a replay shows every feather found so far).
+function Screens:ShowDone(chapter, zone, results, isBest, done)
   self.doneChapter = chapter
   self.doneLines:SetText(L.CHAPTER_DONE:format(chapter, HUD.FormatNumber(results.score), results.whelps))
   self.doneBest:SetText(isBest and L.CHAPTER_NEW_BEST:format(zone.name) or "")
   for i, t in ipairs(self.doneFeathers) do
-    local k = i <= chapter and 1 or 0.2
+    local k = i <= done and 1 or 0.2
     t:SetVertexColor(k, k, k)
   end
   self.nextButton:SetLabel(L.CHAPTER_N:format(chapter + 1))
@@ -370,18 +371,15 @@ function Screens:CreateEnd(field)
   text:SetSpacing(5)
   text:SetText(L.STORY_END)
   local reward = Widgets.Text(f, 14, "gold")
-  reward:SetPoint("TOP", 0, -196)
+  reward:SetPoint("TOP", 0, -185)
   reward:SetText(L.STORY_REWARD)
-  self.endReward = reward
   local play = Widgets.Button(f, L.PLAY_ARCADE, 180, 40, function() self.game:StartGame() end, 16, "primary")
   play:SetPoint("TOPRIGHT", f, "TOP", -8, -226)
   local map = Widgets.Button(f, L.MAP, 180, 40, function() self.game:ShowStory() end, 16)
   map:SetPoint("TOPLEFT", f, "TOP", 8, -226)
 end
 
--- rewarded: false in test mode, which does not finish the story.
-function Screens:ShowEnd(rewarded)
-  self.endReward:SetShown(rewarded)
+function Screens:ShowEnd()
   self.setEnd(Zones.Get(Route()[1]))
   self.ending:Show()
 end

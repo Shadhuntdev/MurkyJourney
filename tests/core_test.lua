@@ -420,6 +420,115 @@ do
   check(e:GetMurkyAnim() == "idle", "idle animation when standing")
 end
 
+-- 6c. The landing: Murky crashes and gets up, or Pepe catches it above the ground ----------
+do
+  local function Lose(rescue, seed)
+    local e = MJ.Engine.New(MakeRng(seed))
+    e.rescue = rescue
+    e:Start()
+    while e.time < 60 and e.score.targets < 15 and e.state == "playing" do e:Update(1 / 60, BotTarget(e)) end
+    while e.time < 120 and e.state == "playing" and not e.falling and not e.landing do
+      e:Update(1 / 60, e.murky.x < C.FIELD_W / 2 and C.FIELD_W or 0)
+    end
+    return e
+  end
+  local function Land(e)
+    local r = { anims = {}, time = 0, low = math.huge, high = 0 }
+    local x
+    while e.state == "playing" and r.time < 10 do
+      local anim = e:GetMurkyAnim()
+      if r.anims[#r.anims] ~= anim then r.anims[#r.anims + 1] = anim end
+      if e.landing then
+        x = x or e.murky.x
+        local h = e.murky.y - e:GroundCenter()
+        if not r.caught then r.caught = h end
+        if e.landing < C.RESCUE_BOB_TIME and h < r.low then r.low = h end
+        if e.landing > 0 and not r.score then r.score = e.score.score end
+        r.moved = r.moved or e.murky.x ~= x or e:Jump()
+        r.time = r.time + 1 / 60
+      end
+      e:Update(1 / 60, 30)
+    end
+    r.kept = e.results and e.results.score == r.score
+    r.list = table.concat(r.anims, " ")
+    return r
+  end
+  local e = Lose(false, 6)
+  local r = Land(e)
+  check(r.list == "tumble splat push dizzy", "Murky spins, crashes and gets up (" .. r.list .. ")")
+  check(math.abs(r.time - C.LAND_TIME) < 0.05 and r.caught == 0, "then the run ends")
+  check(not r.moved and r.kept, "it can't move meanwhile, and the score stays")
+  e = Lose(true, 6)
+  r = Land(e)
+  check(r.list == "tumble hang idle", "Pepe carries Murky (" .. r.list .. ")")
+  check(math.abs(r.caught - C.RESCUE_H) < 0.01 and r.low > 20 and r.low < 30, "caught just above the ground")
+  check(math.abs(r.time - C.RESCUE_TIME) < 0.05 and e.murky.y == e:GroundCenter(), "and is set down on it")
+  check(not r.moved and r.kept, "the rescue changes no score")
+  -- a pause freezes it; a new game clears it
+  e = Lose(false, 6)
+  while not e.landing do e:Update(1 / 60, 30) end
+  e:Pause()
+  local t = e.landing
+  e:Update(1, 30)
+  check(e.landing == t, "a pause freezes the landing")
+  e:Resume()
+  e:Start()
+  check(not e.landing and not e.falling and e:Jump(), "a new game in the middle of it")
+  -- lower than where Pepe waits, or straight onto the ground
+  for _, h in ipairs({ 60, 0 }) do
+    e = MJ.Engine.New(MakeRng(6))
+    e.rescue = true
+    e:Start()
+    e.onGround, e.score.targets = false, 3
+    e.murky.y = e:GroundCenter() + h
+    e:StartFall(e:GroundCenter())
+    r = Land(e)
+    check(e.state == "gameover" and r.list == "hang idle" and r.low >= 0, "a rescue from " .. h .. " px (" .. r.list .. ")")
+  end
+end
+
+-- 6d. The jump animation: a spring, a somersault with every whelp and with few targets ----------
+do
+  local order = { crouch = 1, leap = 2, flip = 3, rise = 4, apex = 5, fall = 6 }
+  local targets, flips, whelps, whelpFlips, inOrder, ran = 0, 0, 0, 0, true, false
+  for seed = 1, 20 do
+    local e = MJ.Engine.New(MakeRng(seed * 17))
+    e:Start()
+    local last, flipped = 0, false
+    e:SetListener(function(ev)
+      if ev == "target" then
+        targets = targets + 1
+        if e.flip then flips = flips + 1 end
+      elseif ev == "whelp" then
+        whelps = whelps + 1
+        if e.flip then whelpFlips = whelpFlips + 1 end
+      end
+    end)
+    while e.time < 60 and e.state == "playing" and not e.falling do
+      local since = e.bounceTime
+      e:Update(1 / 60, BotTarget(e))
+      if e.state ~= "playing" or e.falling then break end
+      local anim = e:GetMurkyAnim()
+      if e.bounceTime < since then last, flipped = 0, false end
+      if anim == "run" and not e.onGround then ran = true end
+      if order[anim] then
+        if order[anim] < last then inOrder = false end
+        last = order[anim]
+        if anim == "flip" and not e.flip then inOrder = false end
+      end
+    end
+  end
+  check(inOrder and not ran, "crouch, leap, (flip), rise, apex and fall, and no running in the air")
+  check(whelps > 10 and whelpFlips == whelps, "every whelp gives a somersault (" .. whelps .. ")")
+  check(targets > 500 and flips > 0 and flips / targets < 0.1,
+    string.format("few targets do (%d of %d)", flips, targets))
+  -- the same bounce with and without it
+  local a, b = MJ.Engine.New(MakeRng(1)), MJ.Engine.New(MakeRng(1))
+  for _, e in ipairs({ a, b }) do e:Start(); e.onGround = false; e:Bounce(400, e == a) end
+  for _ = 1, 30 do a:Step(C.STEP); b:Step(C.STEP) end
+  check(a.murky.y == b.murky.y and a.murky.vy == b.murky.vy, "the somersault changes nothing but the drawing")
+end
+
 -- 7. Whelps double the score ------------------------------------------------------------
 do
   local sm = MJ.ScoreManager.New()
@@ -653,7 +762,7 @@ do
 
   -- progress
   local save = { done = 0, best = {}, seen = false }
-  check(Story.Open(save) == 1 and Story.Open(save, true) == 10 and not Story.IsFinished(save), "only chapter 1 is open at first")
+  check(Story.Open(save) == 1 and not Story.IsFinished(save), "only chapter 1 is open at first")
   check(Story.Complete(save, 1, 500) and save.done == 1 and save.best[1] == 500 and Story.Open(save) == 2, "a chapter opens the next")
   check(not Story.Complete(save, 1, 300) and save.best[1] == 500 and save.done == 1, "a worse replay changes nothing")
   save.done = 9
@@ -710,9 +819,18 @@ do
   LB.Remember(store, "Ramaseca", LB.Check(100, 10, "elwynn", "MAGE"), "mine0001", 7)
   check(store.Ramaseca.class == "MAGE", "a tie fills in the class")
   LB.Remember(store, "Ramalt", LB.Check(90, 10, "elwynn", nil, nil, "aaaaaa1"), "mine0001", 8)
-  check(store.Ramaseca and store.Ramaseca.score == 100 and not store.Ramalt, "alts merge, keeping the better game")
+  local function names()
+    local t = {}
+    for i, row in ipairs(LB.Rows(store, "Me")) do t[i] = row.name end
+    return table.concat(t, ",")
+  end
+  check(names() == "Ramaseca" and LB.Count(store, "Me") == 1, "alts merge, showing the better game")
   LB.Remember(store, "Mallory", LB.Check(1, 1, "elwynn", nil, nil, "aaaaaa1"), "mine0001", 8)
-  check(store.Ramaseca.score == 100 and not store.Mallory, "a copied install id takes no row")
+  check(names() == "Ramaseca", "a copied install id takes no row")
+  LB.Remember(store, "Mallory", LB.Check(999, 1, "elwynn", nil, nil, "aaaaaa1"), "mine0001", 8)
+  check(names() == "Mallory" and store.Ramaseca.score == 100, "with a higher score it hides the row, but deletes nothing")
+  check(LB.Rows(store, "Me", nil, function(n) return n ~= "Mallory" end)[1].name == "Ramaseca", "which is back once Mallory is gone")
+  store.Mallory = nil
   local reset = {}
   LB.Remember(reset, "Bob", LB.Check(500, 1, "elwynn", nil, 1700000000, "bobbob1"), "mine0001", 1)
   LB.Remember(reset, "Bob", LB.Check(20, 1, "elwynn", nil, 1700000500, "bobbob1"), "mine0001", 2)
