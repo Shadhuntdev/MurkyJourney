@@ -1,6 +1,7 @@
 // Música y efectos originales del tráiler, sintetizados con Web Audio. 120 pulsos por minuto, igual que los rebotes.
-async function renderMusic(){
- const R=48000,c=new OfflineAudioContext(2,R*45,R),N=c.createBuffer(1,R*4,R),nd=N.getChannelData(0);
+// Con sfx (una función que recibe los instrumentos y efectos) solo suena eso, durante dur segundos: scripts/build-sounds.py.
+async function renderMusic(sfx,dur=45){
+ const R=48000,c=new OfflineAudioContext(2,R*dur,R),N=c.createBuffer(1,R*4,R),nd=N.getChannelData(0);
  let sd=7;const rn=()=>(sd=(sd*16807)%2147483647)/2147483647;for(let i=0;i<nd.length;i++)nd[i]=rn()*2-1;
  const out=c.createDynamicsCompressor();out.threshold.value=-14;out.ratio.value=4;out.attack.value=.004;out.release.value=.18;const drive=c.createGain(),lim=c.createDynamicsCompressor();drive.gain.value=2;lim.threshold.value=-5;lim.knee.value=2;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.09;out.connect(drive).connect(lim).connect(c.destination);
  const music=c.createGain(),fx=c.createGain(),verb=c.createConvolver(),wet=c.createGain();music.gain.setValueAtTime(.4,0);music.gain.setValueAtTime(1.1,9);music.gain.setValueAtTime(2.5,15.9);music.gain.setValueAtTime(1.1,27.98);music.gain.setValueAtTime(2.2,36.98);music.gain.setValueAtTime(1.1,39.98);fx.gain.setValueAtTime(.4,0);fx.gain.setValueAtTime(.55,9);fx.gain.setValueAtTime(.36,28.6);fx.gain.setValueAtTime(.55,31.65);wet.gain.value=.3;
@@ -28,6 +29,7 @@ async function renderMusic(){
  function roar(t){const sh=c.createWaveShaper();sh.curve=Float32Array.from({length:257},(_,i)=>Math.tanh((i-128)/128*5));const g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.15,t+.18);g.gain.setValueAtTime(.15,t+.8);g.gain.exponentialRampToValueAtTime(.001,t+1.75);const lp=filt('lowpass',900,1.2,g);sh.connect(lp);g.connect(fx);g.connect(verb);for(const f of[58,61.5,87]){const o=osc('sawtooth',f,t,1.8,sh,f*1.45,.4);o.frequency.exponentialRampToValueAtTime(f*.6,t+1.7)}noise(t,1.6,'bandpass',420,.8,.5,{a:.2,f2:170,send:.4})}
  const wind=(t,d,v,f=500,f2=700)=>noise(t,d,'bandpass',f,.8,v,{a:d*.45,f2});
 
+ if(sfx){music.gain.setValueAtTime(1,0);fx.gain.setValueAtTime(1,0);sfx({box,boom,boing,flap,whoosh,chirp,spark,gurgle,noise,osc,env,fx,hz})}else{
  // 0-9: cajita de música
  wind(0,9,.05);
  [[.5,76],[1,79],[1.5,84],[2.5,83],[3,79],[3.5,76],[4,77],[4.5,81],[5,84],[6,83],[6.5,79],[7.5,74],[8,71]].forEach(([t,m])=>box(m,t));
@@ -60,7 +62,7 @@ async function renderMusic(){
  // 40-45: el logo y el remate
  boom(40,.5);crash(40,.28,2.4);pad([48,55,60,64,67],40,1.6,.05);stab([72,76,79,84],40,.07);spark(40.15,[84,88,91,96],.12);[[41,76],[41.5,79]].forEach(([t,m])=>box(m,t));for(let t=40.85;t<43.4;t+=.13)flap(t,.08,.35);
  chirp(41.9,1500,.13,.3);chirp(42.05,2100,.13,.3);[[42.6,79],[42.8,81],[43,83],[43.2,86]].forEach(([t,m])=>box(m,t,.15,.6));
- osc('sine',420,43.4,.12,env(43.4,.003,.11,.25,fx),190,.1);kick(43.4,.5);[48,60,64,67,72,76,84].forEach((m,i)=>box(m,43.4+i*.03,.17,1.4));chirp(43.6,2200,.12);chirp(43.72,2700,.12);chirp(43.86,2400,.1);gurgle(43.95,.3,280,.28);
+ osc('sine',420,43.4,.12,env(43.4,.003,.11,.25,fx),190,.1);kick(43.4,.5);[48,60,64,67,72,76,84].forEach((m,i)=>box(m,43.4+i*.03,.17,1.4));chirp(43.6,2200,.12);chirp(43.72,2700,.12);chirp(43.86,2400,.1);gurgle(43.95,.3,280,.28);}
  const b=await c.startRendering();let pk=0;for(let ch=0;ch<2;ch++)for(const v of b.getChannelData(ch))pk=Math.max(pk,Math.abs(v));
  const F=b.length-R*.45;for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<d.length;i++)d[i]*=.84/pk*(i>F?Math.max(0,1-(i-F)/(R*.4)):1)}
  return b}

@@ -19,6 +19,8 @@ Minijuego arcade para World of Warcraft: Murky, un pequeño murloc, sube rebotan
 9. **Textos.** Toda cadena visible va en `Locales.lua` (inglés y español).
 10. **Skins.** Todo widget visible se dibuja con `UI/Widgets.lua` y se registra en `Skins.Register`: un cambio de skin solo cambia texturas y colores, nunca crea objetos. Los colores van en las paletas de `UI/Skins.lua` y el arte de los marcos en `scripts/ui-skins.py`.
 11. **Compartir.** `Social/Social.lua` solo envía la mejor partida, valida todo lo recibido con `Core/Leaderboard.lua`, no envía en combate y respeta `db.share`. No añadas datos personales al mensaje.
+12. **Modo de pruebas.** La opción de pruebas (Opciones → AddOns) se ve en las copias directas a las carpetas de WoW (`scripts/deploy.ps1`) y nunca en un release oficial, donde además queda apagada. Todo lo que sea solo para pruebas depende de `MJ.TESTING`, que se define entre `--@debug@` y `--@end-debug@`.
+13. **El progreso se conserva.** Un cambio de versión no borra puntuaciones, historia ni opciones de los jugadores, salvo que el dueño del proyecto lo pida de forma explícita.
 
 ## Estructura
 

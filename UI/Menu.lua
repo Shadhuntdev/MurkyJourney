@@ -73,10 +73,13 @@ end
 
 Menu.Overlay, Menu.Card = Overlay, Card     -- also for UI/StoryScreens.lua
 
+-- Murky on the main menu: its size, alone and with Pepe on its head (smaller, so both fit)
+local ART, ART_PEPE = 150, 130
+
 -- columns of the scoreboard rows: { x, width, justify } for each of the five cells
 local COLS = {
-  me = { { 48, 90, "RIGHT" }, { 146, 70, "RIGHT" }, { 232, 136, "LEFT" }, { 372, 56, "RIGHT" }, { 432, 84, "RIGHT" } },
-  social = { { 44, 116, "LEFT" }, { 164, 78, "RIGHT" }, { 246, 60, "RIGHT" }, { 312, 120, "LEFT" }, { 436, 80, "RIGHT" } },
+  me = { { 44, 70, "RIGHT" }, { 118, 68, "RIGHT" }, { 200, 144, "LEFT" }, { 346, 66, "RIGHT" }, { 418, 98, "RIGHT" } },
+  social = { { 44, 116, "LEFT" }, { 162, 66, "RIGHT" }, { 230, 62, "RIGHT" }, { 302, 114, "LEFT" }, { 418, 98, "RIGHT" } },
 }
 
 -- game: controller with StartGame(chapter), Resume(), OnRestartClicked(), ShowMainMenu(), ShowStory(),
@@ -94,9 +97,13 @@ function Menu.Create(field, game)
 
   local art = start:CreateTexture(nil, "ARTWORK")
   art:SetTexture(API.Asset("murky_title"))
-  art:SetSize(150, 150)
-  art:SetPoint("TOP", 0, -26)
-  self.art = art
+  self.art = art                  -- (ShowStart gives its size and place)
+  -- on its head once the story is finished, as in Arcade
+  local artPepe = start:CreateTexture(nil, "ARTWORK", nil, 1)
+  artPepe:SetTexture(API.Asset("pepe"))
+  artPepe:SetSize(ART_PEPE * 0.46, ART_PEPE * 0.46)
+  artPepe:SetPoint("CENTER", art, "CENTER", 0, ART_PEPE * 0.5)
+  self.artPepe = artPepe
 
   local artGlow = start:CreateTexture(nil, "BORDER")
   artGlow:SetTexture(API.Asset("glow"))
@@ -388,7 +395,13 @@ function Menu:ShowStart(best, canContinue)
   self:HideAll()
   self.startRecord:SetText(RecordText(best))
   local save = self.game.db.story
-  self.startStory:SetText(MJ.Story.IsFinished(save) and L.STORY_FINISHED
+  local pepe = MJ.Story.IsFinished(save)
+  local size = pepe and ART_PEPE or ART
+  self.art:SetSize(size, size)
+  self.artY = pepe and -43 or -26
+  self.art:SetPoint("TOP", 0, self.artY)
+  self.artPepe:SetShown(pepe)
+  self.startStory:SetText(pepe and L.STORY_FINISHED
     or L.CHAPTER_OF:format(MJ.Story.Open(save), MJ.Story.COUNT))
   self.startRanks:SetText(Boards.RankLine())
   self.continueButton:SetEnabled(canContinue and true or false)
@@ -460,10 +473,10 @@ function Menu:RefreshScores()
       line.badge:Set(row.rank)
       local values
       if scope == "me" then
-        values = { HUD.FormatNumber(row.score), L.YARDS:format(row.height or 0), Boards.ZoneName(row.zone),
+        values = { Boards.Number(row.score), L.YARDS:format(row.height or 0), Boards.ZoneName(row.zone),
           tostring(row.targets or 0), API.FormatDate(row.date) }
       else
-        values = { row.name, HUD.FormatNumber(row.score),
+        values = { row.name, Boards.Number(row.score),
           L.YARDS:format(row.height or 0), Boards.ZoneName(row.zone), API.FormatDate(row.date) }
       end
       local text = skin.sheetText
@@ -584,7 +597,7 @@ function Menu:Update(elapsed)
   self.time = self.time + elapsed
   if self.start:IsShown() then
     local t = self.time
-    self.art:SetPoint("TOP", 0, -26 + 5 * sin(t * 2.2))
+    self.art:SetPoint("TOP", 0, self.artY + 5 * sin(t * 2.2))
   end
   if self.results:IsShown() then
     self.resultArt:SetPoint("TOP", self.resultTitle, "BOTTOM", 0, -6 + 3 * sin(self.time * 3))

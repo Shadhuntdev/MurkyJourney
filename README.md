@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/a07a58bd-b947-46a3-bfb6-7c53999afadc
   - **His feathers:** every 200 targets you touch, one appears a bit further up. Picking it up bounces Murky, without points. The counter at the top right shows how many you have in this run.
   - **Extra jump:** a click in mid-air spends a feather on a jump like the first one.
 
-**While the addon is in beta, every new version deletes all scores**: the record, the High Scores, the guild and friends lists and the best score of each chapter. The first final version starts from zero too. Your completed chapters and your options are kept. Guildmates and friends appear in your lists once they have the same version.
+Updating the addon keeps your scores, your chapters and your options.
 
 Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or entering combat pauses the game.
 
@@ -44,9 +44,9 @@ When you take a flight the game opens by itself, just as you left it (a run in p
 
 Turn this off in **Options → AddOns → Murky's Journey** ("Open the game when you take a flight") or with `/murkyjourney flight off`.
 
-### Test mode
+### Sound
 
-**Options → AddOns → Murky's Journey** also has a **Test mode** check button, to see the whole game quickly: a new zone every 10 targets, story chapters of 10 targets (the ones you complete are saved, without a best score), a feather every 10 targets in Arcade, and a click in mid-air bounces (it spends your feathers first).
+Jumps, targets, whelps, Pepe, falls and results have their own sound effects, at the volume of the game's effects. Turn them off in **Options → AddOns → Murky's Journey** ("Sound effects").
 
 ## Installation
 
@@ -56,7 +56,7 @@ Turn this off in **Options → AddOns → Murky's Journey** ("Open the game when
    - WoW Forever: the `Interface\AddOns\` folder of your Forever installation
 3. Restart the game, or run `/reload` if it was already running.
 
-To install from this repository without building, copy the whole folder. Only `MurkyJourney.toc`, the `.lua` files and `Assets/*.tga` are needed in game.
+To install from this repository without building, copy the whole folder. Only `MurkyJourney.toc`, the `.lua` files, `Assets/*.tga` and `Assets/*.ogg` are needed in game.
 
 ## Commands
 
@@ -73,6 +73,7 @@ To install from this repository without building, copy the whole folder. Only `M
 | `/murkyjourney share guild off` | Stop (or `on`: start) sharing your best game with the guild (`guild`) or friends (`friends`) |
 | `/murkyjourney flight off` | Don't open the game on takeoff (`on`: open it, the default) |
 | `/murkyjourney resetrecord` | Delete your record and the High Scores |
+| `/murkyjourney resetstory` | Start the story from the beginning (drops the game in progress; the record and High Scores stay) |
 
 The logo button on the edge of the minimap opens and closes the game; drag it to move it around the minimap. In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, its frame or the sidebar, and it keeps its position and scale between sessions.
 
@@ -83,10 +84,10 @@ The logo button on the edge of the minimap opens and closes the game; drag it to
 - the highest height ever reached,
 - the number of games played,
 - the High Scores: the 10 best games (score, height, targets, whelps, zone reached, date),
-- the addon version the scores belong to,
 - the story: chapters completed and the best score in each,
 - the window position, scale and whether the sidebar is folded,
 - the skin, if you picked one, and the sharing options,
+- whether the sound effects are on,
 - whether the game opens on a flight, and the time of each flight route you have flown,
 - the best game of each guildmate and friend who shares it (their name, score, height, zone, class and date), and a random install id that joins your alts into one row for others.
 
@@ -132,7 +133,7 @@ MurkyJourney/
 │   ├── StoryScreens.lua      story mode: introduction, map, chapter card, chapter done, ending
 │   ├── MinimapButton.lua     the logo button on the minimap edge
 │   └── OptionsPanel.lua      the page in the game's Options → AddOns
-├── Assets/                   original sprites (32-bit TGA), see Assets/README.md
+├── Assets/                   original sprites (32-bit TGA) and sounds (OGG), see Assets/README.md
 ├── Images/                   logo, README pictures and design sheets (not packaged)
 ├── scripts/
 │   ├── build-assets.py       generates every sprite (pure Python, no dependencies)
@@ -143,6 +144,7 @@ MurkyJourney/
 │   ├── fall.py               Murky's jump poses, spinning, crashing and held by Pepe; dust, stars
 │   ├── ui-skins.py           the frame art of each skin (window, panels, buttons, ribbon)
 │   ├── mounts.py             the gryphon and wind rider of the flight bar
+│   ├── build-sounds.py       exports the sound effects from the trailer's synthesizer (Chrome, ffmpeg)
 │   ├── deploy.ps1            copies the addon into the Retail and Forever AddOns folders
 │   └── run-tests.py          runs tests/*.lua with an embedded Lua 5.1 (lupa)
 ├── tests/
@@ -172,6 +174,7 @@ MurkyJourney/
 
 ```
 python scripts/build-assets.py --preview   # regenerate Assets/*.tga (+ Images/assets_preview.png)
+python scripts/build-sounds.py             # regenerate Assets/sound_*.ogg (needs Chrome and ffmpeg)
 pip install lupa
 python scripts/run-tests.py                # Lua 5.1 tests
 build.bat                                  # dist/MurkyJourney-<version>.zip
@@ -179,6 +182,10 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1   # copy to the Reta
 ```
 
 `scripts/deploy.ps1` copies the files the game needs into `C:\Blizzard\World of Warcraft\_retail_\Interface\AddOns\MurkyJourney` and `..._forever_\...`, the same way TooltipExtraData is kept there: plain copies, no links. It also removes files that are no longer part of the addon. Use `-WowRoot` or `-Flavors` for other installs. After deploying, `/reload` is enough for `.lua`/`.tga` changes; restart the client if the TOC changed or files were added. `MurkyJourney.code-workspace` opens the repository and both installed copies.
+
+### Test mode
+
+The copies made by `scripts/deploy.ps1` have a **Test mode** check button in **Options → AddOns → Murky's Journey**, to see the whole game quickly: a new zone every 10 targets, story chapters of 10 targets (the ones you complete are saved, without a best score), a feather every 10 targets in Arcade, and a click in mid-air bounces (it spends your feathers first). Releases don't have it: it depends on `MJ.TESTING`, set between `--@debug@` and `--@end-debug@` in `MurkyJourney.lua`, and both the release workflow and `build.bat` comment that block out.
 
 Change gameplay values in `Core/Config.lua`, then run the tests again (the core tests use a bot that must keep climbing on every seed).
 

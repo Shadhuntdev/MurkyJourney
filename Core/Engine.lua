@@ -40,6 +40,7 @@
       "spend", x, y               ...and spent on a jump in mid-air
       "save" / "saved"            Pepe catches Murky / lets it go, higher up
       "fall"                      missed: Murky falls back to the start
+      "land"                      ...and crashes there, or Pepe catches it
       "target",  target, points       a target was hit
       "whelp",  whelp, newScore     a whelp was caught (x2)
       "pause" / "resume"
@@ -206,6 +207,7 @@ function Engine:Stop()
   self.chapter, self.goal, self.lead = nil, nil, 0
   PM.Reset(self.targets, C.FIELD_W * 0.5, 0)
   BM.Reset(self.whelps)
+  SM.Reset(self.score)
   self:PlaceAtStart()
 end
 
@@ -474,6 +476,7 @@ function Engine:StartLanding(ground, reason)
   self.landing = 0
   self.landReason = reason
   self.caughtAt = m.y - ground
+  self:Emit("land")
 end
 
 -- Height over the ground t seconds after Pepe caught Murky at height h.

@@ -390,8 +390,10 @@ end
 do
   local e = MJ.Engine.New(MakeRng(6))
   e:Start()
-  local fellAt, overAt
-  e:SetListener(function(ev) if ev == "fall" then fellAt = e.time elseif ev == "gameover" then overAt = e.time end end)
+  local fellAt, landAt, overAt
+  e:SetListener(function(ev)
+    if ev == "fall" then fellAt = e.time elseif ev == "land" then landAt = e.time elseif ev == "gameover" then overAt = e.time end
+  end)
   while e.time < 60 and e.score.targets < 25 and e.state == "playing" do e:Update(1 / 60, BotTarget(e)) end
   local height = e.murky.y
   local prevVy, accelerating, minCamFrac = 0, true, 1
@@ -406,6 +408,7 @@ do
     end
   end
   check(fellAt ~= nil and overAt ~= nil and e.state == "gameover", "missing starts a fall that ends the run")
+  check(landAt and fellAt < landAt and landAt < overAt, "the crash is told between the miss and the results")
   local dur = (overAt or 0) - (fellAt or 0)
   print(string.format("  fall from %.0f px took %.2f s", height, dur))
   check(dur <= C.FALL_TIME_MAX + 0.05 and dur >= C.FALL_TIME_MIN - 0.05, "fall time within bounds")

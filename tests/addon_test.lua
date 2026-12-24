@@ -49,6 +49,7 @@ inCombat = false
 taxi = { on = false, nodes = {}, routes = {} }   -- nodes: { name, type, x, y }; routes: slot -> its hops' slots
 inGroup = false
 chatSent, optionPanels = {}, {}
+played = {}                   -- sound files played, by name
 
 -- Advances the clock and runs the timers that are due.
 local function Advance(seconds)
@@ -232,6 +233,12 @@ local function SetupGlobals(toc)
   _G.STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
   _G.SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
   _G.PlaySound = function() end
+  _G.PlaySoundFile = function(path, channel)
+    assert(channel == "SFX", "sound channel")
+    local file = path:gsub("^Interface\\AddOns\\" .. ADDON .. "\\", ""):gsub("\\", "/")
+    if not fileExists(file) then missingAssets[file] = true end
+    played[#played + 1] = file:match("sound_(%w+)%.ogg$")
+  end
   _G.time = os.time
   _G.date = os.date
   _G.WOW_PROJECT_ID = 1
@@ -331,12 +338,19 @@ local function TocFiles()
 end
 
 -- Loads the addon like the client does: every file gets (addonName, namespace).
-local function LoadAddon(toc)
+-- release: as packaged, with the --@debug@ blocks commented out.
+local function LoadAddon(toc, release)
   SetupGlobals(toc)
   eventFrames = {}
   local ns = {}
   for _, file in ipairs(TocFiles()) do
-    local chunk, err = loadfile(file)
+    local f = assert(io.open(file, "rb"))
+    local code = f:read("*a")
+    f:close()
+    if release then
+      code = code:gsub("%-%-@debug@", "--[==[@debug@"):gsub("%-%-@end%-debug@", "--@end-debug@]==]")
+    end
+    local chunk, err = loadstring(code, "@" .. file)
     assert(chunk, err)
     chunk(ADDON, ns)
   end
@@ -379,8 +393,8 @@ _G.MurkyJourneyDB = nil
 local MJ = LoadAddon(120107)
 check(MJ.Client.flavor == "retail" and MJ.Client.IsSupported(), "retail detected")
 check(type(MurkyJourneyDB) == "table" and MurkyJourneyDB.best.score == 0, "SavedVariables initialised")
--- events, minimap button, and the options panel with its check button
-check(created.frames <= 5, "nothing heavy built before the game is opened (" .. created.frames .. " frames)")
+-- events, minimap button, and the options panel with its check buttons
+check(created.frames <= 6, "nothing heavy built before the game is opened (" .. created.frames .. " frames)")
 check(SlashCmdList.MURKYJOURNEY ~= nil and SLASH_MURKYJOURNEY1 == "/murkyjourney", "slash command registered")
 check(type(MurkyJourney_OnAddonCompartmentClick) == "function", "addon compartment function")
 do
@@ -984,7 +998,9 @@ end
 do
   local menu, side, window = Game.menu, Game.sidebar, Game.window
   check(window.side:IsShown() and win._w == MJ.MainWindow.WINDOW_W, "the sidebar is open by default")
+  check(window.foldButton.icon._coords[1] == 1, "its arrows point left")
   window.foldButton._scripts.OnClick(window.foldButton)
+  check(window.foldButton.icon._coords[1] == 0, "and right once it is folded")
   check(not window.side:IsShown() and win._w == MJ.MainWindow.WINDOW_W_FOLDED and MurkyJourneyDB.window.folded,
     "the arrow folds the sidebar away")
   window.foldButton._scripts.OnClick(window.foldButton)
@@ -1100,6 +1116,20 @@ do
   check(menu.hsRows[1][1]._text == "Ramalt" and menu.hsRows[1][2]._text == "80,000" and not menu.hsEmpty:IsShown(),
     "the guild tab lists the records")
   check(menu.sheetHead._text == "<Los Pantanosos>", "the guild's name heads the list")
+  do
+    -- big scores are shortened in every tab: in full they don't fit their column
+    local social, real, scores = MJ.Social.Rows, menu.scope, db.scores
+    local big = { rank = 1, name = "Shad Hunt", score = 71905512345, height = 1094, zone = "onyxia", date = 1 }
+    MJ.Social.Rows = function() return { big } end
+    menu:RefreshScores()
+    check(menu.hsRows[1][2]._text == "71.9B", "a big score is shortened in the guild tab")
+    MJ.Social.Rows = social
+    db.scores = { big }
+    menu:SelectScope("me")
+    check(menu.hsRows[1][1]._text == "71.9B", "and in the personal tab")
+    db.scores = scores
+    menu:SelectScope(real)
+  end
   check(MJ.HUD.FormatNumber(1234567890123456) == "1,234,567,890,123,456", "big scores are written in full")
   check(MJ.HUD.FormatShort(99999) == "99,999" and MJ.HUD.FormatShort(100000) == "100K" and MJ.HUD.FormatShort(999999) == "1.00M" and MJ.HUD.FormatShort(4567890) == "4.57M" and MJ.HUD.FormatShort(330766987500) == "331B" and MJ.HUD.FormatShort(3971440) == "3.97M", "slots abbreviate big numbers")
   do  -- a long value shrinks to fit beside its label, a short one keeps the full size
@@ -1198,6 +1228,34 @@ do
   tb._scripts.OnClick(tb)
   Game:StartGame()
   check(not db.testMode and not Game.engine.testMode, "and normal play once it is off")
+  -- sound effects: on by default, one per event, none once turned off
+  local sb = MJ.OptionsPanel.soundCheck
+  check(db.sound == true and sb:GetChecked() == true, "sound effects start on")
+  played = {}
+  Click(Game)
+  check(#played == 1 and played[1] == "jump", "the first jump sounds")
+  played = {}
+  for i = 1, 4 do
+    Game.engine.score.targets = i
+    Game:PlayEventSound("target")
+  end
+  for _, e in ipairs({ "whelp", "feather", "spend", "save", "saved", "fall", "land", "gameover", "chapter", "pause" }) do
+    Game:PlayEventSound(e)
+  end
+  Game.engine.rescue = true
+  Game:PlayEventSound("land")
+  Game.engine.rescue = false
+  check(table.concat(played, " ") == "target1 target2 target3 target1 whelp feather spend pepe jump fall crash gameover chapter pepe",
+    "each event has its sound: " .. table.concat(played, " "))
+  check(next(missingAssets) == nil, "every sound is on disk")
+  played = {}
+  sb:SetChecked(false)
+  sb._scripts.OnClick(sb)
+  Game:PlayEventSound("target")
+  check(db.sound == false and #played == 0, "no sound once turned off")
+  sb:SetChecked(true)
+  sb._scripts.OnClick(sb)
+  Game:StartGame()
   Game:ShowMainMenu()
   check(guildMsg and friendMsg and _G.__lastChat == MJ.L.SHARE_DONE_GUILD:format(1), "Share sends our best to the guild and friends")
   n = #sent
@@ -1666,6 +1724,29 @@ do  -- a /reload in the air: the bar goes on where it was
   MJ.Game:ShowMainMenu()
 end
 
+-- /murky resetstory, in the middle of an Arcade run with Pepe
+do
+  local Game, db = MJ.Game, MurkyJourneyDB
+  local menu, engine, r = Game.menu, Game.engine, Game.renderer
+  db.story = { done = 10, best = { 100 }, seen = true, tips = true }
+  Game:ShowMainMenu()
+  check(menu.artPepe:IsShown() and menu.art._w == 130, "Pepe on Murky's head in the main menu")
+  Game:StartGame()
+  check(engine.rescue and r.pepeFree, "and in Arcade")
+  engine.score.targets = 120
+  local games, scores = db.best.games, #db.scores
+  SlashCmdList.MURKYJOURNEY("resetstory")
+  r:Draw(engine, 1 / 60)
+  check(db.story.done == 0 and next(db.story.best) == nil and not db.story.seen and not db.story.tips, "resetstory clears the story")
+  check(engine.state == "menu" and not engine.rescue and r.zoneIndex == 1 and not r.pepe:IsShown(), "the run is dropped, Pepe is gone")
+  check(menu.start:IsShown() and not menu.artPepe:IsShown() and menu.art._w == 150 and menu.continueButton._alpha == 0.4,
+    "the main menu without Pepe")
+  check(db.best.games == games and #db.scores == scores, "the record and the High Scores are kept")
+  Game:StartGame(2)
+  check(engine.state == "menu" and menu.story.intro:IsShown(), "the story begins with its introduction")
+  Game:ShowMainMenu()
+end
+
 SlashCmdList.MURKYJOURNEY("resetrecord")
 check(MurkyJourneyDB.best.score == 0 and #MurkyJourneyDB.scores == 0, "resetrecord clears the record and the High Scores")
 SlashCmdList.MURKYJOURNEY("scores")
@@ -1708,7 +1789,7 @@ do  -- names have a surname there, with or without a realm (a shard) behind it
 end
 
 -- Old SavedVariables (dbVersion 1 called the whelps "birds") are migrated ------
-_G.MurkyJourneyDB = { dbVersion = 1, scoresVersion = "9.9.9", best = { score = 500, height = 40, targets = 9, birds = 3, date = 1, bestHeight = 40, games = 4 } }
+_G.MurkyJourneyDB = { dbVersion = 1, best = { score = 500, height = 40, targets = 9, birds = 3, date = 1, bestHeight = 40, games = 4 } }
 created = { frames = 0, textures = 0, fontstrings = 0 }
 MJ = LoadAddon(120107)
 check(MurkyJourneyDB.best.whelps == 3 and MurkyJourneyDB.best.birds == nil and MurkyJourneyDB.best.score == 500
@@ -1746,55 +1827,48 @@ do
   _G.UnitFactionGroup = nil
 end
 
--- Each beta version starts with no scores; the story's chapters and the settings are kept
+-- A version change keeps everything: scores, lists, story, settings and flight times
 do
   local function Received(text)
+    MurkyJourneyDB.guild.Glubglub = nil
     FireEvent("CHAT_MSG_ADDON", "MurkyJ", text, "GUILD", "Glubglub")
     return MurkyJourneyDB.guild.Glubglub ~= nil
   end
-  local function OldDB()
-    return {
-      dbVersion = 4, skin = "horde", best = { score = 500, height = 40, bestHeight = 40, games = 4 },
-      scores = { { score = 500, height = 40, zone = "elwynn", date = 1766000000 } },
-      guild = { Bob = { score = 9, height = 1, zone = "elwynn" } }, friends = { Ann = { score = 9, height = 1, zone = "elwynn" } },
-      story = { done = 3, best = { 100, 200, 300 }, seen = true },
-      flight = { routes = { ["A>B"] = 60 } },
-    }
+  _G.MurkyJourneyDB = {
+    dbVersion = 5, scoresVersion = "0.7.0-beta", skin = "horde", best = { score = 500, height = 40, bestHeight = 40, games = 4 },
+    scores = { { score = 500, height = 40, zone = "elwynn", date = 1766000000 } },
+    guild = { Bob = { score = 9, height = 1, zone = "elwynn" } }, friends = { Ann = { score = 9, height = 1, zone = "elwynn" } },
+    story = { done = 3, best = { 100, 200, 300 }, seen = true },
+    flight = { routes = { ["A>B"] = 60 } },
+  }
+  for _, version in ipairs({ "0.8.0-beta", "1.0.0", "1.0.1" }) do      -- from 0.7.0-beta
+    addonVersion, _G.__lastChat = version, nil
+    MJ = LoadAddon(120107)
+    local db = MurkyJourneyDB
+    check(db.best.score == 500 and db.best.games == 4 and #db.scores == 1 and db.guild.Bob and db.friends.Ann
+      and db.story.best[3] == 300 and not _G.__lastChat, version .. " keeps every score")
+    check(db.story.done == 3 and db.story.seen and db.skin == "horde" and db.flight.routes["A>B"] == 60,
+      version .. " keeps the story, the settings and the flight times")
   end
-  _G.MurkyJourneyDB = OldDB()
-  addonVersion, _G.__lastChat = "0.6.0-beta", nil
-  MJ = LoadAddon(120107)
-  local db = MurkyJourneyDB
-  check(db.best.score == 0 and db.best.games == 0 and #db.scores == 0 and not next(db.guild) and not next(db.friends)
-    and not next(db.story.best), "a new beta deletes every score")
-  check(db.story.done == 3 and db.story.seen and db.skin == "horde" and db.flight.routes["A>B"] == 60,
-    "the story's chapters, the settings and the flight times are kept")
-  check(_G.__lastChat and _G.__lastChat:find("0.6.0-beta", 1, true), "and says so in the chat")
-
-  check(not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t"), "a record from a version before is dropped")
-  check(not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t0.5.9-beta"), "and one from another beta")
-  check(Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t0.6.0-beta"), "one from the same version is kept")
-
-  db.best.score, db.best.games, db.scores[1], db.story.best[1] = 70, 1, { score = 70, height = 5, zone = "elwynn" }, 80
-  _G.__lastChat = nil
-  MJ = LoadAddon(120107)
-  check(db.best.score == 70 and #db.scores == 1 and db.guild.Glubglub and db.story.best[1] == 80 and not _G.__lastChat,
-    "the same version keeps the scores")
-  addonVersion = "0.6.1-beta"
-  MJ = LoadAddon(120107)
-  check(db.best.score == 0 and #db.scores == 0 and db.story.done == 3, "the next beta deletes them again")
-  db.best.score, db.scores[1] = 70, { score = 70, height = 5, zone = "elwynn" }
-  addonVersion, _G.__lastChat = "1.0.0", nil
-  MJ = LoadAddon(120107)
-  check(db.best.score == 0 and #db.scores == 0 and db.story.done == 3 and _G.__lastChat, "the first final version starts from zero too")
-  check(not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t0.6.1-beta") and not Received("B\t200\t20\telwynn\tMAGE\t1766000000\t"),
-    "and takes no beta's records")
-  check(Received("B\t200\t20\telwynn\tMAGE\t1766000000\t\t1.0.1"), "but those of another final version")
-  db.best.score, db.scores[1] = 70, { score = 70, height = 5, zone = "elwynn" }
-  addonVersion = "1.0.1"
-  MJ = LoadAddon(120107)
-  check(db.best.score == 70 and #db.scores == 1 and db.guild.Glubglub, "from one final version to the next nothing is deleted")
+  local record = "B\t200\t20\telwynn\tMAGE\t1766000000\t"
+  check(Received(record .. "\t1.0.0") and Received(record .. "\t0.7.0-beta") and Received(record), "records from any version count")
   addonVersion = "9.9.9"
+end
+
+-- A release has no test mode: no check button, and off even if a beta left it on ------
+do
+  local db = MurkyJourneyDB
+  db.testMode = true
+  for _, release in ipairs({ false, true }) do
+    MJ = LoadAddon(120107, release)
+    MJ.OptionsPanel.panel._scripts.OnShow(MJ.OptionsPanel.panel)
+    MJ.Game:Show()
+    MJ.Game:StartGame()
+    check((MJ.OptionsPanel.testCheck and true or false) == not release, "the test mode check button, release: " .. tostring(release))
+    check(MJ.Game.engine.testMode == not release, "test mode, release: " .. tostring(release))
+    check(MJ.OptionsPanel.soundCheck:GetChecked() == true, "the other options stay, release: " .. tostring(release))
+  end
+  db.testMode = false
 end
 
 -- Unsupported clients warn once -------------------------------------------------
