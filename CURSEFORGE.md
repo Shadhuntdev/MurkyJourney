@@ -50,6 +50,10 @@ Pega esto en el editor de descripción (cambia el editor a **Markdown** si lo of
 
 Perfect for queue times, flight paths, or waiting for the raid to fill.
 
+[![Watch the Murky's Journey trailer on YouTube](https://i.ytimg.com/vi/9HzsinN-ePQ/maxresdefault.jpg)](https://www.youtube.com/watch?v=9HzsinN-ePQ)
+
+**[Watch the trailer on YouTube](https://www.youtube.com/watch?v=9HzsinN-ePQ)**
+
 ## How to play
 
 - Type **/murky** to open the game and pick **Story** or **Arcade**. **Continue Game** picks a paused run back up, and **High Scores** shows your 10 best games.
