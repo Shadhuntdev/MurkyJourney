@@ -94,6 +94,14 @@ function API.PlayClick()
   end
 end
 
+-- One of our own sounds (Assets/sound_<name>.ogg), at the volume of the game's
+-- sound effects. Silent if the client can't play it.
+function API.PlayEffect(name)
+  if PlaySoundFile then
+    pcall(PlaySoundFile, API.Asset("sound_" .. name .. ".ogg"), "SFX")
+  end
+end
+
 -- Faction of the player's character: "Alliance" or "Horde". A character with
 -- no faction yet (a Pandaren before choosing) or a client without
 -- UnitFactionGroup gets "Alliance".
@@ -360,10 +368,4 @@ end
 function API.AddonVersion()
   local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
   return get and get(addonName, "Version") or nil
-end
-
--- Scores only last one beta version (Game:InitDB, Social/Social.lua).
--- version: ours if not given.
-function API.IsBeta(version)
-  return (version or API.AddonVersion() or ""):find("beta", 1, true) ~= nil
 end

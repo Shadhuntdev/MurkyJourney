@@ -16,7 +16,8 @@ Piezas (prefijo skin_<id>_):
     btn1_cap / btn1_mid, btn2_cap / btn2_mid (32x64 / 4x64), y sus versiones *h (resaltadas)
     ribbon    256x64   la cinta del titulo
 Compartidas: pan_mask 16x16 (relleno de la esquina de un panel, blanco, se tine),
-badge 32x32 (medalla, blanca, se tine) y rock 128x128 (piedra oscura para Classic y Black Dragon Scale).
+badge 32x32 (medalla, blanca, se tine), icon_close e icon_fold 32x32 (los botones redondos de la
+barra del titulo, blancos con contorno, se tinen) y rock 128x128 (piedra oscura para Classic y Black Dragon Scale).
 
 Las otras orientaciones se obtienen en el juego con SetTexCoord.
 """
@@ -338,9 +339,33 @@ def badge():
     return Img(32, 32, fn)
 
 
+def icon(segments):
+    """Trazos blancos de punta redonda con contorno negro, centrados en 32x32."""
+    def fn(x, y):
+        d = 99.0
+        for x1, y1, x2, y2 in segments:
+            dx, dy = x2 - x1, y2 - y1
+            t = clamp(((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy))
+            d = min(d, math.hypot(x - x1 - t * dx, y - y1 - t * dy))
+        if d < 2.3:
+            return (255, 255, 255, 255)
+        return (0, 0, 0, 255) if d < 4.3 else None
+    return Img(32, 32, fn)
+
+
+def icon_close():
+    return icon([(9, 9, 23, 23), (23, 9, 9, 23)])
+
+
+def icon_fold():
+    """Dos flechas hacia la derecha; el juego las voltea con la barra abierta."""
+    return icon([s for x in (7.5, 17.5) for s in ((x, 8.5, x + 7, 16), (x + 7, 16, x, 23.5))])
+
+
 def jobs():
     """[(nombre de archivo sin extension, funcion que devuelve algo con .pixels())]"""
-    out = [("skin_pan_mask", pan_mask), ("skin_rock", rock), ("skin_badge", badge)]
+    out = [("skin_pan_mask", pan_mask), ("skin_rock", rock), ("skin_badge", badge),
+           ("skin_icon_close", icon_close), ("skin_icon_fold", icon_fold)]
     for sid, s in SKINS.items():
         p = "skin_" + sid + "_"
         out += [

@@ -4,7 +4,7 @@
   The game window, drawn with the current skin (UI/Skins.lua):
 
     +---------------------- (title ribbon) -----------------------+
-    | [Main menu] v0.0.0                   [Restart] [>>] [X]     |  title band
+    | [Main menu] v0.0.0                   [Restart] [<<] [X]     |  title band
     | [Score][Height][Targets][Whelps][Best]  +------------------+ |  HUD slots
     | +------------------------------------+  | your record      | |
     | |                                    |  | Me|Guild|Friends | |
@@ -90,7 +90,7 @@ function MainWindow.Create(game)
 
   local close = Widgets.CloseButton(header, function() game:Hide() end)
   close:SetPoint("BOTTOMRIGHT", -6, 3)
-  local fold = Widgets.IconButton(header, "»", function() game:ToggleSidebar() end)
+  local fold = Widgets.IconButton(header, "skin_icon_fold", function() game:ToggleSidebar() end)
   fold:SetPoint("RIGHT", close, "LEFT", -5, 0)
   local restart = Widgets.Button(header, L.RESTART, 86, 24, function() game:OnRestartClicked() end, 12)
   restart:SetPoint("RIGHT", fold, "LEFT", -5, 0)
@@ -162,7 +162,7 @@ end
 function MainWindow.SetFolded(window, folded)
   window.side:SetShown(not folded)
   window.frame:SetWidth(folded and MainWindow.WINDOW_W_FOLDED or MainWindow.WINDOW_W)
-  window.foldButton:SetLabel(folded and "«" or "»")
+  window.foldButton.icon:SetTexCoord(folded and 0 or 1, folded and 1 or 0, 0, 1)   -- the way the window's edge goes: << folds it, >> brings it back
   window.foldButton.tooltip = folded and L.SIDEBAR_SHOW or L.SIDEBAR_HIDE
 end
 

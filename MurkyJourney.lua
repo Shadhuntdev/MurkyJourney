@@ -29,6 +29,12 @@ local L = MJ.L
 local API = MJ.API
 local Client = MJ.Client
 
+-- Test mode and its check button in Options > AddOns: only in the copies made straight into
+-- the game's folders (scripts/deploy.ps1). Packaging a release comments this block out.
+--@debug@
+MJ.TESTING = true
+--@end-debug@
+
 local defaults = {
   dbVersion = 5,
   -- skin: the one picked in Options; nil: the character's faction's (UI/Skins.lua)
@@ -37,7 +43,6 @@ local defaults = {
   guild = {},              -- guildmates' best games, by name (Core/Leaderboard.lua)
   friends = {},            -- friends' best games, by name
   -- guildName, installId are written by Social/Social.lua
-  -- scoresVersion: the addon version the scores were made with (Game:InitDB)
   -- High Scores: the HIGH_SCORES_MAX best games, best first
   -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
   scores = {},
@@ -56,7 +61,8 @@ local defaults = {
     -- point, relPoint, x, y are written when the window is moved
   },
   minimap = { hide = false, angle = 225 },   -- UI/MinimapButton.lua
-  testMode = false,        -- Options > AddOns: a new zone every TEST_ZONE_TARGETS targets
+  sound = true,            -- sound effects (Options > AddOns)
+  testMode = false,        -- Options > AddOns, never in a release (MJ.TESTING): a new zone every TEST_ZONE_TARGETS targets
   -- story mode progress (Core/Story.lua); tips: the card on Pepe's tricks in Arcade was shown
   story = { done = 0, best = {}, seen = false, tips = false },
   flight = {
@@ -114,18 +120,6 @@ function Game:InitDB()
   MurkyJourneyDB.dbVersion = defaults.dbVersion
   self.db = MurkyJourneyDB
   self:ApplySkin()
-  -- each beta version, and the first final one after a beta, starts with no scores; the
-  -- story's chapters are kept. (No scoresVersion: made before it existed, by a beta.)
-  local version = API.AddonVersion()
-  if version and db.scoresVersion ~= version and (API.IsBeta() or API.IsBeta(db.scoresVersion or "beta")) then
-    local had = (db.best.games or 0) > 0 or #db.scores > 0 or next(db.story.best) ~= nil
-    self:ResetRecord()
-    db.guild, db.friends, db.story.best = {}, {}, {}
-    if had then
-      Print(L.SCORES_NEW_BETA:format(version))
-    end
-  end
-  db.scoresVersion = version or db.scoresVersion
 end
 
 -- Builds the window, renderer, HUD and menus (once).
@@ -189,7 +183,29 @@ function Game:OnUpdate(elapsed)
   end
 end
 
+-- engine event -> sound (Assets/sound_*.ogg); "target" and "land" are picked in PlayEventSound
+local SOUNDS = {
+  hop = "jump", saved = "jump", whelp = "whelp", feather = "feather", spend = "spend",
+  save = "pepe", fall = "fall", gameover = "gameover", chapter = "chapter",
+}
+
+function Game:PlayEventSound(event)
+  if not self.db.sound then
+    return
+  end
+  local name = SOUNDS[event]
+  if event == "target" then
+    name = "target" .. (self.engine.score.targets - 1) % 3 + 1      -- three notes, in turn
+  elseif event == "land" then
+    name = self.engine.rescue and "pepe" or "crash"
+  end
+  if name then
+    API.PlayEffect(name)
+  end
+end
+
 function Game:OnEngineEvent(event, a, b)
+  self:PlayEventSound(event)
   if event == "target" then
     self.renderer:Popup("+" .. b, a.cx, a.y + 26)
   elseif event == "whelp" then
@@ -216,6 +232,13 @@ function Game:OnEngineEvent(event, a, b)
   end
 end
 
+-- A run already lost (Murky falling or getting up) counts before it is replaced.
+function Game:EndLostRun()
+  if self.engine.falling or self.engine.landing then
+    self.engine:GameOver("fall")
+  end
+end
+
 -- chapter: the story chapter to play; nil for Arcade.
 function Game:StartGame(chapter)
   -- no chapter can be skipped
@@ -224,11 +247,8 @@ function Game:StartGame(chapter)
     return
   end
   self:Build()
-  -- a run already lost (Murky falling or getting up) counts before the next one starts
-  if self.engine.falling or self.engine.landing then
-    self.engine:GameOver("fall")
-  end
-  self.engine.testMode = self.db.testMode and true or false
+  self:EndLostRun()
+  self.engine.testMode = MJ.TESTING and self.db.testMode and true or false
   self.menu:HideAll()
   self.renderer:ClearPopups()
   local pepe = not chapter and MJ.Story.IsFinished(self.db.story)
@@ -346,6 +366,11 @@ function Game:SetSharing(scope, on)
   if self.built and self.menu.options:IsShown() then
     self.menu:RefreshOptions()
   end
+end
+
+-- Options > AddOns.
+function Game:SetSound(on)
+  self.db.sound = on and true or false
 end
 
 -- Options > AddOns: takes effect with the next new game.
@@ -635,6 +660,24 @@ function Game:ResetRecord()
   end
 end
 
+-- /murky resetstory: the story from the beginning, without Pepe or the dragon's skin.
+-- A game in progress is dropped; the record and the High Scores stay.
+function Game:ResetStory()
+  if self.built then
+    self:EndLostRun()
+  end
+  MJ.Story.Reset(self.db.story)
+  self:ApplySkin()
+  if self.built then
+    self.engine.rescue = false
+    self.engine:Stop()
+    self.renderer.pepeFree = false
+    self.renderer:ClearPopups()
+    self.renderer:ResetZones()
+    self:ShowMainMenu()
+  end
+end
+
 ------------------------------------------------------------------- slash commands
 
 SLASH_MURKYJOURNEY1 = "/murkyjourney"
@@ -691,6 +734,9 @@ SlashCmdList.MURKYJOURNEY = function(msg)
   elseif cmd == "resetrecord" then
     Game:ResetRecord()
     Print(L.RECORD_RESET)
+  elseif cmd == "resetstory" then
+    Game:ResetStory()
+    Print(L.STORY_RESET)
   else
     Print(L.HELP)
   end

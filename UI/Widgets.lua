@@ -288,8 +288,8 @@ end
 -------------------------------------------------------------------- buttons
 
 -- Pill button with the skin's art: a cap at each end and a middle strip.
--- variant: "primary" (btn1) or "secondary" (btn2).
-function W.Button(parent, text, width, height, onClick, fontSize, variant)
+-- variant: "primary" (btn1) or "secondary" (btn2). icon: a texture (Assets/) in place of the text.
+function W.Button(parent, text, width, height, onClick, fontSize, variant, icon)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(width, height)
   local disabled, lit = false, false
@@ -304,10 +304,21 @@ function W.Button(parent, text, width, height, onClick, fontSize, variant)
   local mid = b:CreateTexture(nil, "BACKGROUND")
   mid:SetPoint("TOPLEFT", capW, 0); mid:SetPoint("BOTTOMRIGHT", -capW, 0)
 
-  local label = W.Text(b, fontSize or 14, "btnText")
+  local label
+  if icon then
+    label = b:CreateTexture(nil, "OVERLAY")
+    label:SetSize(height * 0.75, height * 0.75)
+    label:SetTexture(API.Asset(icon))
+    Skins.Register(function(skin)
+      label:SetVertexColor(skin.btnText[1], skin.btnText[2], skin.btnText[3])
+    end)
+    b.icon = label
+  else
+    label = W.Text(b, fontSize or 14, "btnText")
+    label:SetText(text)
+    b.label = label
+  end
   label:SetPoint("CENTER", 0, 0)
-  label:SetText(text)
-  b.label = label
 
   local function paint()
     local which = (variant == "primary" and "btn1" or "btn2") .. (lit and not disabled and "h" or "")
@@ -365,16 +376,15 @@ function W.Button(parent, text, width, height, onClick, fontSize, variant)
   return b
 end
 
--- Small round (or square, on the metal skins) button with a glyph.
-function W.IconButton(parent, glyph, onClick, variant, size)
-  size = size or 24
-  local b = W.Button(parent, glyph, size, size, onClick, 13, variant)
-  return b
+-- Small round (or square, on the metal skins) button with a drawn icon: a font's glyph
+-- is small and never quite centered.
+function W.IconButton(parent, icon, onClick, variant)
+  return W.Button(parent, nil, 24, 24, onClick, nil, variant, icon)
 end
 
 -- Small close button with an "X".
 function W.CloseButton(parent, onClick)
-  return W.IconButton(parent, "X", onClick, "primary")
+  return W.IconButton(parent, "skin_icon_close", onClick, "primary")
 end
 
 -- A tab: a panel with round top corners, joined to what is under it; the

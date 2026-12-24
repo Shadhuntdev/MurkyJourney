@@ -2,9 +2,9 @@
 param(
     [string]$AddonName = "",
     [string]$DistFolder = "dist",
-    # Carpetas de recursos no referenciadas en el TOC (texturas) y filtro de archivos
+    # Carpetas de recursos no referenciadas en el TOC (texturas y sonidos) y sus extensiones
     [string[]]$AssetFolders = @("Assets"),
-    [string]$AssetFilter = "*.tga",
+    [string[]]$AssetExtensions = @(".tga", ".ogg"),
     [switch]$IncludeTimestamp,
     [switch]$OpenDistFolder,
     [switch]$NoClean
@@ -359,9 +359,9 @@ try {
         if (-not (Test-Path -LiteralPath $assetSource)) {
             throw "No existe la carpeta de recursos: $assetFolder"
         }
-        $assetFiles = Get-ChildItem -LiteralPath $assetSource -Filter $AssetFilter -File
+        $assetFiles = Get-ChildItem -LiteralPath $assetSource -File | Where-Object { $_.Extension -in $AssetExtensions }
         if ($assetFiles.Count -eq 0) {
-            throw "La carpeta '$assetFolder' no contiene archivos '$AssetFilter'. Ejecuta scripts/build-assets.py."
+            throw "La carpeta '$assetFolder' no contiene archivos $($AssetExtensions -join ', '). Ejecuta scripts/build-assets.py."
         }
         $assetDest = Join-Path $StageDir $assetFolder
         Ensure-Directory -Path $assetDest
@@ -374,6 +374,18 @@ try {
     Write-Section "Copiando TOC"
 
     Copy-Item -LiteralPath $TocPath -Destination (Join-Path $StageDir "$ResolvedAddonName.toc") -Force
+
+    Write-Section "Quitando los bloques de pruebas"
+
+    # Igual que el empaquetador de los releases (BigWigsMods/packager): comenta --@debug@ ... --@end-debug@
+    foreach ($lua in Get-ChildItem -LiteralPath $StageDir -Filter "*.lua" -Recurse -File) {
+        $text = [System.IO.File]::ReadAllText($lua.FullName)
+        if ($text.Contains("--@debug@")) {
+            $text = $text.Replace("--@debug@", "--[==[@debug@").Replace("--@end-debug@", "--@end-debug@]==]")
+            [System.IO.File]::WriteAllText($lua.FullName, $text)
+            Write-Host "Sin pruebas: $($lua.Name)"
+        }
+    }
 
     Write-Section "Validando paquete"
 

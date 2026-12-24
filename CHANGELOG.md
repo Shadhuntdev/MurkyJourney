@@ -7,6 +7,26 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+The first final version.
+
+### Added
+- **Sound effects** for jumps, targets, whelps, Pepe and his feathers, falls, crashes, results and finished chapters. All original, at the volume of the game's effects. Turn them off in Options → AddOns → Murky's Journey.
+- Once you have rescued Pepe, he sits on Murky's head in the main menu too.
+- `/murky resetstory` starts the story from the beginning. The record and the High Scores are kept.
+
+### Changed
+- **Updating no longer deletes your scores.** Your record, High Scores, lists and chapters from 0.7.0-beta are kept, and so will be those of later versions.
+- Your lists show guildmates and friends with any version of the addon. Those still on a beta only see your scores once they update.
+
+### Removed
+- The test mode check button in Options → AddOns. If you had it on, it no longer applies.
+
+### Fixed
+- In High Scores, big scores are no longer cut off (they are shortened as in the sidebar, like 71.9B) and dates stay on one line.
+- The X of the close button is centered, and the arrows that hide the sidebar are big enough to see and point the way it goes.
+
 ## [0.7.0-beta] - 2026-12-23
 
 ### Added

@@ -11,7 +11,10 @@
     Flights
     [x] Open the game when you take a flight
         (what it does)
-    Testing
+    Sound
+    [x] Sound effects
+        (what it does)
+    Testing                          (not in a release: MJ.TESTING)
     [ ] Test mode
         (what it does)
 ]]
@@ -23,7 +26,7 @@ local L = MJ.L
 local OptionsPanel = {}
 MJ.OptionsPanel = OptionsPanel
 
--- game: controller with db and SetFlightAutoOpen(on), SetTestMode(on).
+-- game: controller with db and SetFlightAutoOpen(on), SetSound(on), SetTestMode(on).
 function OptionsPanel.Create(game)
   local panel = CreateFrame("Frame")
 
@@ -56,14 +59,18 @@ function OptionsPanel.Create(game)
   local check, tip = option(version, 0, L.OPTIONS_FLIGHTS, L.OPTIONS_AUTO_OPEN, L.OPTIONS_AUTO_OPEN_TIP,
     function(on) game:SetFlightAutoOpen(on) end)
   -- (-26: the tip starts after the check button)
-  local testCheck = option(tip, -26, L.OPTIONS_TESTING, L.TEST_MODE, L.TEST_MODE_TIP,
+  local soundCheck, soundTip = option(tip, -26, L.OPTIONS_SOUND, L.OPTIONS_EFFECTS, L.OPTIONS_EFFECTS_TIP,
+    function(on) game:SetSound(on) end)
+  local testCheck = MJ.TESTING and option(soundTip, -26, L.OPTIONS_TESTING, L.TEST_MODE, L.TEST_MODE_TIP,
     function(on) game:SetTestMode(on) end)
 
   panel:SetScript("OnShow", function()
     check:SetChecked(game.db.flight.autoOpen)
-    testCheck:SetChecked(game.db.testMode)
+    soundCheck:SetChecked(game.db.sound)
+    if testCheck then testCheck:SetChecked(game.db.testMode) end
   end)
   OptionsPanel.check = check
+  OptionsPanel.soundCheck = soundCheck
   OptionsPanel.testCheck = testCheck
   OptionsPanel.panel = panel
   return API.AddOptionsPanel(panel, L.TITLE)

@@ -4,7 +4,7 @@
   Copia el addon a las carpetas AddOns de los clientes instalados (Retail y
   Forever), igual que se mantiene TooltipExtraData: copias normales, sin enlaces.
   Solo copia lo que el juego necesita: el TOC, los archivos .lua que lista el TOC,
-  Assets/*.tga y CHANGELOG.md. Los archivos que sobran en el destino se borran,
+  Assets/*.tga, Assets/*.ogg y CHANGELOG.md. Los archivos que sobran en el destino se borran,
   para que la carpeta del juego quede igual que el repositorio.
 
   Uso:
@@ -36,8 +36,8 @@ foreach ($line in Get-Content -LiteralPath $Toc) {
     if ($t -eq "" -or $t.StartsWith("#")) { continue }
     $files.Add(($t -replace '/', '\'))
 }
-foreach ($tga in Get-ChildItem -LiteralPath (Join-Path $Root "Assets") -Filter "*.tga" -File) {
-    $files.Add("Assets\" + $tga.Name)
+foreach ($asset in Get-ChildItem -LiteralPath (Join-Path $Root "Assets") -File | Where-Object { $_.Extension -in ".tga", ".ogg" }) {
+    $files.Add("Assets\" + $asset.Name)
 }
 
 foreach ($rel in $files) {

@@ -64,6 +64,19 @@ Murky is drawn in profile, facing right, by `scripts/murky-profile.py` (called f
 | `skin_<id>_btn1_cap.tga`, `_btn1_mid.tga` (and `btn1h`, `btn2`, `btn2h`) | 32×64, 4×64 | pill buttons: left cap (mirrored for the right) and middle strip; `1` main, `2` secondary, `h` hover |
 | `skin_pan_mask.tga` | 16×16 | white rounded corner, tinted to a panel's fill on the rounded skins |
 | `skin_rock.tga` | 128×128 | the rock tile of the metal skins (repeats) |
+| `skin_icon_close.tga`, `skin_icon_fold.tga` | 32×32 | the title bar's round buttons: close and fold the sidebar (mirrored while it is open); white with an outline, tinted with the skin's button text color |
 | `skin_badge.tga` | 32×32 | white disc with an outline, tinted gold / silver / bronze for ranks |
 
 `Images/assets_preview.png` is a contact sheet for review. It is not packaged.
+
+**Sounds.** `sound_*.ogg` (mono OGG Vorbis) are original too: `scripts/build-sounds.py` synthesizes them with the trailer's own code (`Images/mockups/video-music.js`) in a windowless Chrome and converts them with ffmpeg. Lengths and levels are in that script.
+
+| File | Plays when |
+|---|---|
+| `sound_jump.ogg` | Murky jumps from the ground, or Pepe lets it go after his save |
+| `sound_target1.ogg` … `sound_target3.ogg` | a target is hit: three notes, in turn |
+| `sound_whelp.ogg` | a whelp is caught |
+| `sound_feather.ogg`, `sound_spend.ogg` | one of Pepe's feathers is picked up / spent on an extra jump |
+| `sound_pepe.ogg` | Pepe comes for Murky |
+| `sound_fall.ogg`, `sound_crash.ogg` | a miss / Murky hits the ground |
+| `sound_gameover.ogg`, `sound_chapter.ogg` | the results of a lost run / a chapter's goal is reached |
