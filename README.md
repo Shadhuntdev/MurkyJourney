@@ -4,9 +4,9 @@
 
 A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby murloc, up a night sky full of floating targets, using only your mouse. It is inspired by the vertical bell-climbing genre of classic browser games, and all the art is original.
 
-[![Watch the Murky's Journey trailer on YouTube](https://i.ytimg.com/vi/skIWrYEKGFA/maxresdefault.jpg)](https://www.youtube.com/watch?v=skIWrYEKGFA)
+[![Download the Murky's Journey trailer](Images/mockups/video-final/miniatura-en.png)](Images/mockups/video-final/MurkysJourney-trailer-en.mp4?raw=true)
 
-**[Watch the trailer on YouTube](https://www.youtube.com/watch?v=skIWrYEKGFA)**
+**[Download the trailer](Images/mockups/video-final/MurkysJourney-trailer-en.mp4?raw=true)** (MP4, 45 seconds, 24 MB)
 
 ![Simulated in-game frame](Images/gameplay_simulated.png)
 
