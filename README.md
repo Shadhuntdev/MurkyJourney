@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/a07a58bd-b947-46a3-bfb6-7c53999afadc
   - **His feathers:** every 200 targets you touch, one appears a bit further up. Picking it up bounces Murky, without points. The counter at the top right shows how many you have in this run.
   - **Extra jump:** a click in mid-air spends a feather on a jump like the first one.
 
-Updating the addon keeps your scores, your chapters and your options.
+Everyone starts from zero in the final version: 1.0.1 deletes, once, the scores and chapters made on the betas. After that, updating the addon keeps your scores, your chapters and your options.
 
 Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or entering combat pauses the game.
 

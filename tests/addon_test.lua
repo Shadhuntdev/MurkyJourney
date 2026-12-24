@@ -428,6 +428,11 @@ check(next(missingAssets) == nil, "all textures exist on disk")
 for file in pairs(missingAssets) do print("  missing asset: " .. file) end
 local Game, engine = MJ.Game, MJ.Game.engine
 check(Game.menu.start:IsShown(), "main menu shown")
+do
+  local C, at = MJ.Config, Game.menu.startRanks._points.BOTTOM
+  local feet = C.GROUND_Y + C.MURKY_H * 0.5 + C.MURKY_SPRITE_OFFSET_Y - C.MURKY_SPRITE * 0.5
+  check(at and at[2] + 12 < feet, "your places in the lists are under the small Murky")
+end
 check(Game.menu.continueButton._alpha == 0.4, "Continue is dimmed with no run to continue")
 Game.menu.continueButton._scripts.OnClick(Game.menu.continueButton)
 check(Game.menu.start:IsShown() and Game.engine.state == "menu", "a dimmed Continue does nothing")
@@ -1076,35 +1081,35 @@ do
   check(f[4] == own.zone and f[5] == "HUNTER" and LB.ValidId(f[7]) and f[8] == "9.9.9", "our record carries zone, class, install id and version")
 
   -- records from guildmates
-  Msg("B\t71330\t688\tungoro\tHUNTER\t1766000000\tabcdef123", "GUILD", "Ramaseca-Realm")
-  Msg("B\t200\t20\telwynn\tMAGE\t1766000000\t", "GUILD", "Glubglub")
+  Msg("B\t71330\t688\tungoro\tHUNTER\t1799000000\tabcdef123", "GUILD", "Ramaseca-Realm")
+  Msg("B\t200\t20\telwynn\tMAGE\t1799000000\t", "GUILD", "Glubglub")
   check(db.guild.Ramaseca and db.guild.Ramaseca.score == 71330 and db.guild.Glubglub, "guild records kept")
   check(db.guildName == "Los Pantanosos", "the guild is noted")
-  Msg("B\tnan\t1\telwynn\t\t\t", "GUILD", "Bad1")
+  Msg("B\tnan\t1\telwynn\t\t1799000000\t", "GUILD", "Bad1")
   Msg("B\t500\t1\tatlantis\t\t\t", "GUILD", "Bad2")
-  Msg("B\t-5\t1\telwynn\t\t\t", "GUILD", "Bad3")
-  Msg("B\t500\t1\telwynn\t\t\t", "GUILD", "Bad4", "OtherAddon")
-  Msg("B\t500\t1\telwynn\t\t\t", "GUILD", "Trusted Individual")
+  Msg("B\t-5\t1\telwynn\t\t1799000000\t", "GUILD", "Bad3")
+  Msg("B\t500\t1\telwynn\t\t1799000000\t", "GUILD", "Bad4", "OtherAddon")
+  Msg("B\t500\t1\telwynn\t\t1799000000\t", "GUILD", "Trusted Individual")
   check(not (db.guild.Bad1 or db.guild.Bad2 or db.guild.Bad3 or db.guild.Bad4 or db.guild["Trusted Individual"]),
     "bad records, other prefixes and stand-in names are dropped")
-  Msg("B\t100\t1\telwynn\t\t\t", "GUILD", "Ramaseca")
+  Msg("B\t100\t1\telwynn\t\t1799000000\t", "GUILD", "Ramaseca")
   check(db.guild.Ramaseca.score == 71330, "a lower score does not replace a best")
   -- an alt of Ramaseca's (same install id) is one row, under the name with the better game
-  Msg("B\t80000\t700\tungoro\tMAGE\t1766000100\tabcdef123", "GUILD", "Ramalt")
+  Msg("B\t80000\t700\tungoro\tMAGE\t1799000100\tabcdef123", "GUILD", "Ramalt")
   local function listed(who)
     for _, row in ipairs(Social.Rows("guild")) do if row.name == who then return true end end
     return false
   end
   check(listed("Ramalt") and not listed("Ramaseca") and db.guild.Ramaseca, "alts merge into one row, and nothing is deleted")
   -- one of our own characters (our install id) is never listed
-  Msg("B\t90000\t700\tungoro\tMAGE\t1766000100\t" .. Social.InstallId(), "GUILD", "MyAlt")
+  Msg("B\t90000\t700\tungoro\tMAGE\t1799000100\t" .. Social.InstallId(), "GUILD", "MyAlt")
   check(not db.guild.MyAlt, "our own alts are not listed")
   -- a copied install id takes nobody's row
-  Msg("B\t1\t1\telwynn\t\t1766000200\tabcdef123", "GUILD", "Mallory")
+  Msg("B\t1\t1\telwynn\t\t1799000200\tabcdef123", "GUILD", "Mallory")
   check(listed("Ramalt") and db.guild.Ramalt.score == 80000 and not listed("Mallory"), "a copied install id takes no row")
   -- a namesake on another realm is another player, and so is our own name there
-  Msg("B\t300\t20\telwynn\t\t\t", "GUILD", "Glubglub-OtherRealm")
-  Msg("B\t400\t20\telwynn\t\t\t", "GUILD", "Murkfan-OtherRealm")
+  Msg("B\t300\t20\telwynn\t\t1799000000\t", "GUILD", "Glubglub-OtherRealm")
+  Msg("B\t400\t20\telwynn\t\t1799000000\t", "GUILD", "Murkfan-OtherRealm")
   check(db.guild.Glubglub.score == 200 and db.guild["Glubglub-OtherRealm"].score == 300
     and db.guild["Murkfan-OtherRealm"], "namesakes on other realms are kept apart")
   db.guild["Glubglub-OtherRealm"], db.guild["Murkfan-OtherRealm"] = nil, nil
@@ -1191,7 +1196,7 @@ do
   FireEvent("FRIENDLIST_UPDATE")
   Advance(3)
   check(Sent("^FR$", "WHISPER") and Sent("^FR$", "WHISPER").target == "Kaelthrin-OtherRealm", "an online friend is asked")
-  FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("FB\t82015\t790\tburningsteppes\tDEATHKNIGHT\t1766000000\tzzzzzz999"), "WHISPER", "Kaelthrin-OtherRealm")
+  FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("FB\t82015\t790\tburningsteppes\tDEATHKNIGHT\t1799000000\tzzzzzz999"), "WHISPER", "Kaelthrin-OtherRealm")
   FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("FB\t99999\t790\tburningsteppes\t\t\t"), "WHISPER", "Stranger")
   check(db.friends["Kaelthrin-OtherRealm"] and db.friends["Kaelthrin-OtherRealm"].score == 82015 and not db.friends.Stranger,
     "friends' records kept, strangers' ignored")
@@ -1268,7 +1273,7 @@ do
   check(db.share.guild == false, "/murkyjourney share guild off")
   guild.name = "Otra Hermandad"
   n = #sent
-  Msg("B\t5000\t100\telwynn\t\t\t", "GUILD", "Nimbria")
+  Msg("B\t5000\t100\telwynn\t\t1799000000\t", "GUILD", "Nimbria")
   Msg("R", "GUILD", "Nimbria")
   clock = clock + 120
   Advance(5)
@@ -1770,7 +1775,7 @@ do  -- names have a surname there, with or without a realm (a shard) behind it
   Advance(20)
   FireEvent("GUILD_ROSTER_UPDATE")
   local function Best(score, sender)
-    FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("B\t" .. score .. "\t9\telwynn\t\t\t"), "GUILD", sender)
+    FireEvent("CHAT_MSG_ADDON", "MurkyJ", Ver("B\t" .. score .. "\t9\telwynn\t\t1799000000\t"), "GUILD", sender)
   end
   Best(100, "Rama Seca")
   Best(200, "Rama Seca-Shard1")
@@ -1787,17 +1792,6 @@ do  -- names have a surname there, with or without a realm (a shard) behind it
   _G.UnitName, _G.GetNormalizedRealmName = unitName, nil
   guild.name = nil
 end
-
--- Old SavedVariables (dbVersion 1 called the whelps "birds") are migrated ------
-_G.MurkyJourneyDB = { dbVersion = 1, best = { score = 500, height = 40, targets = 9, birds = 3, date = 1, bestHeight = 40, games = 4 } }
-created = { frames = 0, textures = 0, fontstrings = 0 }
-MJ = LoadAddon(120107)
-check(MurkyJourneyDB.best.whelps == 3 and MurkyJourneyDB.best.birds == nil and MurkyJourneyDB.best.score == 500
-  and MurkyJourneyDB.dbVersion == 5, "old record migrated (birds -> whelps)")
-check(MurkyJourneyDB.skin == nil and MurkyJourneyDB.share.guild == true and type(MurkyJourneyDB.guild) == "table",
-  "new settings get their defaults")
-check(#MurkyJourneyDB.scores == 1 and MurkyJourneyDB.scores[1].score == 500 and MurkyJourneyDB.scores[1].whelps == 3,
-  "an old record becomes the first High Score")
 
 -- With no skin picked, each character gets its faction's
 do
@@ -1827,31 +1821,57 @@ do
   _G.UnitFactionGroup = nil
 end
 
--- A version change keeps everything: scores, lists, story, settings and flight times
+-- The progress made on the betas is deleted once; after that a version change keeps everything
 do
   local function Received(text)
     MurkyJourneyDB.guild.Glubglub = nil
     FireEvent("CHAT_MSG_ADDON", "MurkyJ", text, "GUILD", "Glubglub")
     return MurkyJourneyDB.guild.Glubglub ~= nil
   end
-  _G.MurkyJourneyDB = {
-    dbVersion = 5, scoresVersion = "0.7.0-beta", skin = "horde", best = { score = 500, height = 40, bestHeight = 40, games = 4 },
-    scores = { { score = 500, height = 40, zone = "elwynn", date = 1766000000 } },
-    guild = { Bob = { score = 9, height = 1, zone = "elwynn" } }, friends = { Ann = { score = 9, height = 1, zone = "elwynn" } },
-    story = { done = 3, best = { 100, 200, 300 }, seen = true },
-    flight = { routes = { ["A>B"] = 60 } },
-  }
-  for _, version in ipairs({ "0.8.0-beta", "1.0.0", "1.0.1" }) do      -- from 0.7.0-beta
-    addonVersion, _G.__lastChat = version, nil
-    MJ = LoadAddon(120107)
-    local db = MurkyJourneyDB
-    check(db.best.score == 500 and db.best.games == 4 and #db.scores == 1 and db.guild.Bob and db.friends.Ann
-      and db.story.best[3] == 300 and not _G.__lastChat, version .. " keeps every score")
-    check(db.story.done == 3 and db.story.seen and db.skin == "horde" and db.flight.routes["A>B"] == 60,
-      version .. " keeps the story, the settings and the flight times")
+  local function Saved(date, extra)
+    local db = {
+      dbVersion = 5, skin = "horde", best = { score = 500, height = 40, bestHeight = 40, games = 4, date = date },
+      scores = { { score = 500, height = 40, zone = "elwynn", date = date } },
+      guild = { Old = { score = 9, height = 1, zone = "elwynn", date = 1798000000 }, New = { score = 9, height = 1, zone = "elwynn", date = 1799000000 } },
+      friends = { Ann = { score = 9, height = 1, zone = "elwynn" } },
+      story = { done = 3, best = { 100, 200, 300 }, seen = true }, flight = { routes = { ["A>B"] = 60 } },
+    }
+    for k, v in pairs(extra or {}) do db[k] = v end
+    return db
   end
-  local record = "B\t200\t20\telwynn\tMAGE\t1766000000\t"
-  check(Received(record .. "\t1.0.0") and Received(record .. "\t0.7.0-beta") and Received(record), "records from any version count")
+  local function Load(version, db)
+    addonVersion, _G.__lastChat, _G.MurkyJourneyDB = version, nil, db
+    MJ = LoadAddon(120107)
+    return MurkyJourneyDB
+  end
+  local function Kept(db)
+    return db.best.score == 500 and db.best.games == 4 and #db.scores == 1 and db.story.done == 3 and db.story.best[3] == 300 and db.story.seen
+  end
+  for name, old in pairs({
+    ["0.7.0-beta"] = Saved(1798000000, { scoresVersion = "0.7.0-beta" }),
+    ["an old beta"] = Saved(1798000000, { dbVersion = 4 }),
+    ["an old beta, then 1.0.0"] = Saved(1798000000),
+    ["a beta, with a new record in 1.0.0"] = Saved(1799000000, { scoresVersion = "0.7.0-beta" }),
+    ["a beta, only the story"] = Saved(0, { dbVersion = 4, scores = {}, best = {} }),
+  }) do
+    local db = Load("1.0.1", old)
+    check(db.best.score == 0 and db.best.games == 0 and #db.scores == 0 and db.story.done == 0 and #db.story.best == 0 and not db.story.seen,
+      "starts from zero: " .. name)
+    check(db.skin == "horde" and db.flight.routes["A>B"] == 60, "options and flight times stay: " .. name)
+    check(not db.guild.Old and not db.friends.Ann and db.guild.New, "only final records stay in the lists: " .. name)
+    check(_G.__lastChat and _G.__lastChat:find("zero"), "and it says so: " .. name)
+  end
+  check(Kept(Load("1.0.1", Saved(1799000000))) and not _G.__lastChat, "who started in 1.0.0 keeps everything")
+  Load("1.0.1", nil)
+  check(not _G.__lastChat and MurkyJourneyDB.betaCleared, "a new player sees nothing")
+  -- once cleared nothing is deleted again, not even with a clock that is years behind
+  for _, version in ipairs({ "1.0.1", "1.0.2", "1.1.0", "2.0.0-beta", "2.0.0" }) do
+    local db = Load(version, Saved(1000000000, { betaCleared = true }))
+    check(Kept(db) and db.guild.Old and db.friends.Ann and not _G.__lastChat, version .. " keeps everything")
+  end
+  local new, old = "B\t200\t20\telwynn\tMAGE\t1799000000\t\t", "B\t200\t20\telwynn\tMAGE\t1798000000\t\t"
+  check(Received(new .. "1.0.0") and Received(new .. "1.0.2"), "records from any final version count")
+  check(not Received(new .. "0.7.0-beta") and not Received(new) and not Received(old .. "1.0.0"), "those made on a beta don't")
   addonVersion = "9.9.9"
 end
 

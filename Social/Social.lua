@@ -20,8 +20,8 @@
     - A friend coming online is asked once ("FR").
     - A new record goes to the guild and to the friends online who answered.
     - Nothing is sent in combat (it waits), nor when sharing is off (Options).
-  Records count whatever the version they come from. (The 0.6 and 0.7 betas only take
-  those of their own version, which is why the version is sent.)
+  Records made on a beta don't count: those a beta sends, and those of games played
+  before 1.0.0 (1.0.0 kept them). Any final version's count.
   Only records from guildmates (guild channel) and from players on my friends
   lists are kept, and only current guildmates and friends are shown. A player's
   alts are one row (the install id). Players are kept by name with their realm
@@ -166,6 +166,15 @@ local function EncodeOwn(own)
   return LB.Encode(own) .. TAB .. (MJ.API.AddonVersion() or "")
 end
 
+-- The record in a split message, or nil (bad, or made on a beta; the oldest give no version).
+local function Received(fields)
+  local version, record = fields[8] or "", LB.Decode(fields, 2)
+  if version == "" or version:find("beta", 1, true) or not record or (record.date or 0) < LB.FINAL_SINCE then
+    return nil
+  end
+  return record
+end
+
 ------------------------------------------------------------------ sending
 
 local queue, draining = {}, false
@@ -265,7 +274,7 @@ local function OnGuildMessage(text, sender)
   local kind = fields[1]
   if kind == "B" then
     CheckGuild()
-    if LB.Remember(db.guild, name, LB.Decode(fields, 2), Social.InstallId(), MJ.API.Now()) then
+    if LB.Remember(db.guild, name, Received(fields), Social.InstallId(), MJ.API.Now()) then
       Social.Changed()
     end
   elseif kind == "R" and Now() - lastGuildReply > REPLY_EVERY then
@@ -389,7 +398,7 @@ local function OnFriendMessage(text, name)
       SendFriend(name, "FR")
     end
   elseif kind == "FB" then
-    if LB.Remember(db.friends, name, LB.Decode(fields, 2), Social.InstallId(), MJ.API.Now()) then
+    if LB.Remember(db.friends, name, Received(fields), Social.InstallId(), MJ.API.Now()) then
       Social.Changed()
     end
   end

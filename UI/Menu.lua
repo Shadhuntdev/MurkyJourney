@@ -148,7 +148,7 @@ function Menu.Create(field, game)
   self.optionsButton = options
 
   local ranks = Widgets.Text(start, 12, "gold")
-  ranks:SetPoint("TOP", options, "BOTTOM", 0, -16)
+  ranks:SetPoint("BOTTOM", 0, 12)     -- on the grass, under the small Murky
   self.startRanks = ranks
 
   ---------------------------------------------------------------- scoreboard
