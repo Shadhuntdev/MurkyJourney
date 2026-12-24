@@ -51,7 +51,8 @@ MJ.Config = {
   FALL_TIME_BASE = 0.8,
   FALL_TIME_PER_PX = 12000,
   FALL_TIME_MIN = 0.9,
-  FALL_TIME_MAX = 3.2,
+  FALL_TIME_MAX = 5,
+  FALL_ZONE_FADE = 700,    -- on the way down each zone fades into the one below over this many px
   FALL_CAMERA = 0.45,      -- while falling Murky is kept at this fraction of the field
   -- The landing (seconds since it hit the ground): flat on it, pushing up, dizzy on
   -- its feet, then the run ends and Murky follows the mouse again.
@@ -67,6 +68,19 @@ MJ.Config = {
   RESCUE_BOB_TIME = 0.55,
   RESCUE_DOWN_TIME = 1.45,
   RESCUE_TIME = 1.75,
+  -- Once per run he also saves it from the first miss (engine.saving, seconds since
+  -- then): Murky falls until SAVE_CATCH_TIME, a dip of SAVE_DIP_TIME, and up in
+  -- SAVE_RISE_TIME to SAVE_OVER px over the second target above, where it jumps on.
+  SAVE_CATCH_TIME = 0.45,
+  SAVE_DIP_TIME = 0.2,
+  SAVE_DIP_H = 24,
+  SAVE_RISE_TIME = 1.15,
+  SAVE_OVER = 34,
+  SAVE_LEAVE_TIME = 1.3,   -- Pepe flying off afterwards
+  -- And one of his feathers shows up every FEATHER_TARGETS targets hit
+  -- (TEST_ZONE_TARGETS in test mode); each one is an extra jump.
+  FEATHER_TARGETS = 200,
+  FEATHER_BOX = 46,        -- hitbox: near is enough
   GROUND_Y = 45,           -- height of the snow surface in the world
 
   -- Horizontal control (Murky chases the cursor)

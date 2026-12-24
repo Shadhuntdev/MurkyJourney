@@ -4,7 +4,7 @@
   The game window, drawn with the current skin (UI/Skins.lua):
 
     +---------------------- (title ribbon) -----------------------+
-    | [Main menu] v0.0.0                   [Restart] [>>] [X]     |  title band (drag to move)
+    | [Main menu] v0.0.0                   [Restart] [>>] [X]     |  title band
     | [Score][Height][Targets][Whelps][Best]  +------------------+ |  HUD slots
     | +------------------------------------+  | your record      | |
     | |                                    |  | Me|Guild|Friends | |
@@ -15,6 +15,7 @@
     |                                           opened the game)     |
     +--------------------------------------------------------------+
 
+  The window is dragged from anywhere but the field, where a click jumps.
   Folding the sidebar narrows the window to the field. The window is a normal
   (non-protected) frame: it can be shown, hidden and moved in combat, and it
   never touches Blizzard's UI. Its position, scale and fold are stored in
@@ -60,25 +61,29 @@ function MainWindow.Create(game)
   frame:SetToplevel(true)
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
-  frame:EnableMouse(true)       -- clicks on the window never reach the 3D world
   frame:Hide()
   API.DontSavePosition(frame)
   API.CloseOnEscape(MainWindow.FRAME_NAME)
 
   local chrome = Widgets.WindowFrame(frame, BAND_H)
 
-  -- Title band (drag handle)
+  local function Draggable(f)
+    f:EnableMouse(true)       -- (clicks on the window never reach the 3D world either)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function() frame:StartMoving() end)
+    f:SetScript("OnDragStop", function()
+      frame:StopMovingOrSizing()
+      game:SavePosition()
+    end)
+  end
+  Draggable(frame)            -- borders, HUD, sidebar and flight bar: they take no mouse of their own
+
+  -- Title band
   local header = CreateFrame("Frame", nil, frame)
   header:SetPoint("TOPLEFT", BORDER - 4, -4)
   header:SetPoint("TOPRIGHT", -(BORDER - 4), -4)
   header:SetHeight(BORDER + BAND_H - 4)
-  header:EnableMouse(true)
-  header:RegisterForDrag("LeftButton")
-  header:SetScript("OnDragStart", function() frame:StartMoving() end)
-  header:SetScript("OnDragStop", function()
-    frame:StopMovingOrSizing()
-    game:SavePosition()
-  end)
+  Draggable(header)
 
   local ribbon = Widgets.Ribbon(frame, L.TITLE, 260, 46, 19)
   ribbon:SetFrameLevel(header:GetFrameLevel() + 2)

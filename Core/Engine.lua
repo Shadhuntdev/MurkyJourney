@@ -4,7 +4,8 @@
   Game state machine and simulation loop (no WoW API).
 
   States: "menu" -> "playing" <-> "paused" -> "gameover" -> "playing" ...
-  ("gameover" still takes Update(): Murky walks on the snow after the mouse.)
+  ("gameover" still takes Update(): Murky walks on the snow after the mouse,
+  and hops on a click.)
   Story mode (Start(chapter)): touching the goal at the end of the path ends
   the chapter in the state "won", where nothing moves any more.
 
@@ -18,6 +19,15 @@
       With Pepe along (self.rescue, set by the controller) he catches Murky
       just above the ground and sets it down.
 
+  Pepe along (self.rescue, Arcade only) also brings:
+    - One save per run: the first miss does not end it. He catches Murky at
+      once and carries it over the second target above (self.saving); the
+      targets skipped give nothing. Then he flies off (self.saved).
+    - Feathers: every FEATHER_TARGETS targets hit, one appears a bit further up
+      the path (self.feather). Touching it bounces Murky and keeps it
+      (self.feathers); it is not a target and gives no points.
+    - An extra jump: a click in mid-air spends a feather.
+
   The UI calls engine:Update(elapsed, cursorX) from its single OnUpdate.
   The engine accumulates the elapsed time and advances the world in fixed
   STEP increments, so the game runs the same at 30 or 240 FPS.
@@ -26,6 +36,9 @@
     listener(event, ...)  with events
       "start"
       "hop"                       jump from the ground (player click)
+      "feather", x, y             a feather was picked up
+      "spend", x, y               ...and spent on a jump in mid-air
+      "save" / "saved"            Pepe catches Murky / lets it go, higher up
       "fall"                      missed: Murky falls back to the start
       "target",  target, points       a target was hit
       "whelp",  whelp, newScore     a whelp was caught (x2)
@@ -62,6 +75,8 @@ function Engine.New(rng)
   e.flip = false                  -- ...and whether it is a somersault
   e.lead = 0
   e.progress = 0
+  e.zoneY = {}                    -- Arcade: height at which each zone was left behind
+  e.feather = { cx = 0, y = 0, w = C.FEATHER_BOX, h = C.FEATHER_BOX, on = false }
   e:PlaceAtStart()
   return e
 end
@@ -91,6 +106,14 @@ function Engine:PlaceAtStart()
   self.onGround = true
   self.falling = false
   self.landing = nil              -- seconds since it crashed, or since Pepe caught it
+  self.hopping = false            -- jumping on the results screen
+  self.saving = nil               -- seconds since the miss Pepe saves it from
+  self.saved = false              -- he did, this run
+  self.feathers = 0
+  self.feather.on = false
+  for i = #self.zoneY, 1, -1 do
+    self.zoneY[i] = nil
+  end
   Camera.Reset(self.camera)
 end
 
@@ -117,17 +140,32 @@ function Engine:Start(chapter)
   self:Emit("start")
 end
 
--- Player click: jump from the snow (only before the first target). In test
+-- Player click: jump from the snow (only before the first target, or on the
+-- results screen, for fun). In mid-air it spends one of Pepe's feathers on the
+-- same jump, but not while Murky already rises that fast (or in a double click). In test
 -- mode (self.testMode) a click in mid-air bounces like a target, with no points,
 -- but not above the goal of a story chapter: Murky would fly past it.
 function Engine:Jump()
-  if self.state ~= "playing" or self.falling or self.landing then
+  local m = self.murky
+  if self.state == "gameover" and not self.hopping then
+    self.hopping = true
+    self:Bounce(C.GROUND_HOP_V, false)
+    return true
+  end
+  if self.state ~= "playing" or self.falling or self.landing or self.saving then
     return false
   end
-  local m = self.murky
   if self.onGround and self.score.targets == 0 then
     self.onGround = false
     self:Bounce(C.GROUND_HOP_V, false)
+  elseif not self.onGround and self.feathers > 0 then
+    if self.bounceTime < C.LAUNCH_TIME or m.vy >= C.GROUND_HOP_V then
+      return false
+    end
+    self.feathers = self.feathers - 1
+    self:Bounce(C.GROUND_HOP_V, false)
+    self:Emit("spend", m.x, m.y)
+    return true
   elseif self.testMode and not self.onGround and m.y < (self.targets.goalY or math.huge) then
     self:Bounce(self:BounceSpeed(m.y, m.y), false)
   else
@@ -222,6 +260,10 @@ function Engine:Step(dt)
     self:StepLanding(dt, ground)
     return
   end
+  if self.saving then
+    self:StepSave(dt, ground)
+    return
+  end
 
   -- 1. Murky movement
   Physics.FollowX(m, self.targetX, dt, half, C.FIELD_W - half)
@@ -244,7 +286,11 @@ function Engine:Step(dt)
     m.y, m.vy = ground, 0
     Physics.StopLaunch(m)
     if sm.targets > 0 then
-      self:StartLanding(ground, "ground")
+      if self.rescue and not self.saved then
+        self:StartSave(C.SAVE_CATCH_TIME)
+      else
+        self:StartLanding(ground, "ground")
+      end
       return
     end
     self.onGround = true
@@ -267,6 +313,12 @@ function Engine:Step(dt)
       self.lastTargetY = b.y
       if b.path > self.progress then self.progress = b.path end
       local points = SM.AddTarget(sm)
+      if not self.chapter and sm.targets % self:ZoneTargets() == 0 then
+        self.zoneY[#self.zoneY + 1] = m.y
+      end
+      if self.rescue and sm.targets % (self.testMode and C.TEST_ZONE_TARGETS or C.FEATHER_TARGETS) == 0 then
+        self:PlaceFeather(b.y + C.SIBLING_DY)
+      end
       self:Emit("target", b, points)
       if b.goal then
         SM.UpdateHeight(sm, m.y - ground)
@@ -291,14 +343,90 @@ function Engine:Step(dt)
     end
   end
 
+  local feather = self.feather
+  if feather.on and Collision.BodyHits(m, feather) then
+    self:Bounce(self:BounceSpeed(m.y, m.y), false)
+    self:TakeFeather()
+  end
+
   -- 5. Height, camera
   SM.UpdateHeight(sm, m.y - ground)
   Camera.Update(self.camera, m.y, dt, self.lastTargetY)
 
-  -- 6. Fell out of the bottom of the view: fall all the way back to the start
+  -- 6. Fell out of the bottom of the view: saved by Pepe, or all the way back to the start
   if m.y + m.h * 0.5 < self.camera.y then
-    self:StartFall(ground)
+    if self.rescue and not self.saved then
+      self:StartSave(0)
+    else
+      self:StartFall(ground)
+    end
   end
+end
+
+-- A feather between the second and third targets of the path above aboveY.
+function Engine:PlaceFeather(aboveY)
+  local list, count = self:PathAbove(aboveY)
+  if count < 3 then
+    return
+  end
+  local f = self.feather
+  f.cx, f.y = (list[2].cx + list[3].cx) * 0.5, (list[2].y + list[3].y) * 0.5
+  f.on = true
+end
+
+function Engine:TakeFeather()
+  local f = self.feather
+  f.on = false
+  self.feathers = self.feathers + 1
+  self:Emit("feather", f.cx, f.y)
+end
+
+-- Pepe's save, once per run. t: 0 out of the view, SAVE_CATCH_TIME when Murky is
+-- already on the ground.
+function Engine:StartSave(t)
+  local m = self.murky
+  Physics.StopLaunch(m)
+  self.saved, self.saving = true, t
+  -- (the path is always spawned further up than this)
+  local to = self:PathAbove(self.lastTargetY + C.SIBLING_DY)[C.JUMP_TARGETS]
+  self.saveX, self.saveY = to.cx, to.y
+  self.caughtX, self.caughtY = m.x, m.y
+  self:Emit("save")
+end
+
+function Engine:StepSave(dt, ground)
+  local m = self.murky
+  local t = self.saving + dt
+  self.saving = t
+  PM.Update(self.targets, dt, self.time, self.camera.y)
+  BM.Update(self.whelps, dt, self.camera.y, false, 0)
+  local held = t - C.SAVE_CATCH_TIME
+  if held < 0 then
+    Physics.ApplyGravity(m, dt)
+    if m.y < ground then m.y = ground end
+    self.caughtX, self.caughtY = m.x, m.y
+  elseif held < C.SAVE_DIP_TIME then
+    m.vx, m.vy = 0, 0
+    m.y = math.max(self.caughtY - C.SAVE_DIP_H * math.sin(held / C.SAVE_DIP_TIME * math.pi / 2), ground)
+  else
+    local k = (held - C.SAVE_DIP_TIME) / C.SAVE_RISE_TIME
+    if k > 1 then k = 1 end
+    local e = k * k * (3 - 2 * k)
+    local from = math.max(self.caughtY - C.SAVE_DIP_H, ground)
+    m.x = self.caughtX + (self.saveX - self.caughtX) * e
+    m.y = from + (self.saveY + C.SAVE_OVER - from) * e
+    if k == 1 then
+      self.saving = nil
+      self.savedAt, self.savedX, self.savedY = self.time, m.x, m.y
+      self.lastTargetY = self.saveY
+      self:Bounce(self:BounceSpeed(m.y, self.saveY + C.SIBLING_DY), false)
+      if self.feather.on and self.feather.y > self.caughtY and self.feather.y < m.y then     -- carried past it: picked up on the way
+        self:TakeFeather()
+      end
+      self:Emit("saved")
+    end
+  end
+  Camera.FollowSave(self.camera, m.y, self.saveY, dt)
 end
 
 -- The fall back to the start takes FALL_TIME_BASE + height / FALL_TIME_PER_PX
@@ -377,11 +505,9 @@ function Engine:StepLanding(dt, ground)
   end
 end
 
--- Bounce speed so the apex lets Murky land on the JUMP_TARGETS-th target
--- of the path above aboveY, without ever touching the one after it.
--- refY: Murky height at the bounce. No allocation: keeps the few lowest
--- targets in a reused list.
-function Engine:BounceSpeed(refY, aboveY)
+-- The JUMP_TARGETS + 1 lowest targets of the path still to hit above aboveY, in
+-- order, and how many there are. No allocation: the list is reused.
+function Engine:PathAbove(aboveY)
   local k = C.JUMP_TARGETS
   local list = self.bounceList
   if not list then
@@ -408,6 +534,15 @@ function Engine:BounceSpeed(refY, aboveY)
       end
     end
   end
+  return list, count
+end
+
+-- Bounce speed so the apex lets Murky land on the JUMP_TARGETS-th target
+-- of the path above aboveY, without ever touching the one after it.
+-- refY: Murky height at the bounce.
+function Engine:BounceSpeed(refY, aboveY)
+  local k = C.JUMP_TARGETS
+  local list, count = self:PathAbove(aboveY)
   if count < k then
     return C.TARGET_BOUNCE_V
   end
@@ -427,17 +562,25 @@ function Engine:BounceSpeed(refY, aboveY)
   return v
 end
 
--- After the run: walk on the snow (results screen).
+-- After the run: walk on the snow (results screen), and hop. The camera stays.
 function Engine:StepGround(dt)
   local m = self.murky
   local half = m.w * 0.5
   Physics.FollowX(m, self.targetX, dt, half, C.FIELD_W - half)
+  self.bounceTime = self.bounceTime + dt
+  if self.hopping then
+    Physics.ApplyGravity(m, dt)
+    if m.y > self:GroundCenter() or m.vy > 0 then
+      return
+    end
+    self.hopping = false
+  end
   m.y, m.vy = self:GroundCenter(), 0
 end
 
 function Engine:Finish(state, event, reason)
   self.state = state
-  self.falling = false
+  self.falling, self.landing = false, nil
   self.acc = 0
   self.results = SM.Results(self.score)
   self.results.reason = reason
@@ -464,16 +607,19 @@ function Engine:GetMurkyAnim()
   if self.falling then
     return "tumble"
   end
+  if self.saving then
+    return self.saving < C.SAVE_CATCH_TIME and "tumble" or "hang"
+  end
   local t = self.landing
   if t and self.rescue then
     return t < C.RESCUE_DOWN_TIME and "hang" or "idle"
   elseif t then
     return t < C.SPLAT_TIME and "splat" or t < C.PUSH_TIME and "push" or "dizzy"
   end
-  if (self.state == "gameover" and m.y > self:GroundCenter() + 0.5) then
+  if self.state == "gameover" and not self.hopping and m.y > self:GroundCenter() + 0.5 then
     return "fall"
   end
-  if self.onGround or self.state == "gameover" then
+  if self.onGround or (self.state == "gameover" and not self.hopping) then
     if m.vx >= C.RUN_ANIM_MIN_VX or m.vx <= -C.RUN_ANIM_MIN_VX then
       return "run"
     end
@@ -501,6 +647,10 @@ function Engine:GetMurkyAnim()
   return "apex"
 end
 
+function Engine:ZoneTargets()
+  return self.testMode and C.TEST_ZONE_TARGETS or C.ZONE_TARGETS
+end
+
 -- Zone of the run: 1 at the start, +1 every ZONE_TARGETS targets
 -- (TEST_ZONE_TARGETS in test mode), capped at routeLength (the last zone of
 -- the route repeats). In story mode, the chapter's zone.
@@ -508,8 +658,7 @@ function Engine:GetZoneIndex(routeLength)
   if self.chapter then
     return self.chapter
   end
-  local every = self.testMode and C.TEST_ZONE_TARGETS or C.ZONE_TARGETS
-  local i = math.floor(self.score.targets / every) + 1
+  local i = math.floor(self.score.targets / self:ZoneTargets()) + 1
   if routeLength and i > routeLength then
     i = routeLength
   end

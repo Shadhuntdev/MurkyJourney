@@ -12,7 +12,7 @@
   Draw layers (bottom to top):
     BACKGROUND -8 sky, -7 next zone's sky (cross-fade), -6 far trees (parallax), -4 ground
     BORDER        target glows, back snowflakes
-    ARTWORK       targets (0), the story's goal (1), whelps (2), dust (3), Murky (4), Pepe (5), clods, stars and feathers (6)
+    ARTWORK       targets (0), the story's goal or Pepe's feather in Arcade (1), whelps (2), dust (3), Murky (4), Pepe (5), clods, stars and feathers (6)
     OVERLAY       ring flashes (ADD), front snowflakes, score popups
 ]]
 local _, MJ = ...
@@ -76,7 +76,13 @@ local FEATHER_TEX, CAGE_TEX = API.Asset("feather"), API.Asset("pepe_cage")
 local PEPE_SIZE, PEPE_UP = 0.46, 0.5
 local PEPE_TEX, PEPE_WING_UP, PEPE_WING_DOWN = API.Asset("pepe"), API.Asset("pepe_up"), API.Asset("pepe_down")
 local PEPE_HOLD = 27            -- px from Murky's center up to Pepe's when he carries it
-local PEPE_THROWN, PEPE_DIVE = 0.45, 0.5   -- seconds: thrown off the head, diving back
+local PEPE_DIVE = 0.5           -- seconds: diving back at the end of the fall
+local PEPE_THROWN = 0.2         -- thrown off the head on the first miss, before he dives after Murky
+
+-- Pepe's feathers in Arcade: the one picked up flies to the counter, the one spent bursts
+local PICK_TIME, SPEND_TIME, MINUS_TIME = 0.45, 0.6, 0.9
+local BURST = 7
+local COUNTER_W, COUNTER_H, COUNTER_ICON = 74, 34, 26
 
 local LEAN_UP, LEAN_DOWN = 16, -10   -- degrees Murky leans at full sideways speed
 
@@ -207,6 +213,30 @@ function Renderer.Create(field, clipped)
   self.jumpPuffs = particles(2, "puff", 0)     -- under the last target hit
   self.feathers = particles(FEATHERS, "feather", 6)
   self.landingShown = false
+  self.burst = particles(BURST, "feather", 6)
+  local ring = layer:CreateTexture(nil, "OVERLAY", nil, 0)
+  ring:SetTexture(API.Asset("target_ring"))
+  ring:SetBlendMode("ADD")
+  ring:Hide()
+  self.effectRing = ring
+  self.effectT = math.huge           -- seconds since a feather was picked up or spent
+
+  -- Counter of Pepe's feathers, in the top right corner (Arcade with Pepe)
+  local counter = CreateFrame("Frame", nil, layer)
+  counter:SetSize(COUNTER_W, COUNTER_H)
+  counter:SetPoint("TOPRIGHT", -8, -8)
+  Widgets.Panel(counter, "slot", { w = COUNTER_W, h = COUNTER_H })
+  local icon = counter:CreateTexture(nil, "OVERLAY")
+  icon:SetTexture(FEATHER_TEX)
+  icon:SetPoint("CENTER", counter, "LEFT", 20, 0)
+  icon:SetSize(COUNTER_ICON, COUNTER_ICON)
+  local count = Widgets.Font(counter, 17, "OVERLAY", 1, 0.83, 0.35)
+  count:SetPoint("CENTER", counter, "RIGHT", -24, 0)
+  local minus = Widgets.Font(counter, 17, "OVERLAY", 1, 0.54, 0.44)
+  minus:SetText("-1")
+  minus:Hide()
+  counter:Hide()
+  self.counter, self.counterIcon, self.counterText, self.counterMinus = counter, icon, count, minus
 
   -- Snow (screen-space particles with parallax)
   self.snow = {}
@@ -275,7 +305,9 @@ function Renderer:ResetZones(chapter)
   local zone = Zones.Get(self.route[self.zoneIndex])
   self.caged = self.zoneIndex == #self.route
   self.goal:SetTexture(self.caged and CAGE_TEX or FEATHER_TEX)
-  self.zone = zone
+  self.zone = zone                 -- the zone reached
+  self.view = zone                 -- the one on screen: also those passed on the way down
+  self.fallIndex = nil
   self.sky:SetTexture(zone.sky)
   self.trees:SetTexture(zone.far)
   self.ground:SetTexture(zone.ground)
@@ -295,6 +327,9 @@ end
 -- The ground and far trees keep the first zone: they are only seen at the
 -- start (and when Murky falls all the way back to it).
 function Renderer:UpdateZone(engine, elapsed)
+  if self.fallIndex or engine.falling then
+    self:DrawFallZones(engine)
+  end
   local index = engine:GetZoneIndex(#self.route)
   if index < self.zoneIndex then
     self:ResetZones(engine.chapter)     -- a new run started
@@ -304,7 +339,7 @@ function Renderer:UpdateZone(engine, elapsed)
     end
     self.zoneIndex = index
     local zone = Zones.Get(self.route[index])
-    self.zone = zone
+    self.zone, self.view = zone, zone
     self.skyNext:SetTexture(zone.sky)
     self.skyNext:SetAlpha(0)
     self.skyNext:Show()
@@ -323,7 +358,7 @@ function Renderer:UpdateZone(engine, elapsed)
     end
   end
   -- the snow fades in or out with the zone
-  local want = self.zone.snow and 1 or 0
+  local want = self.view.snow and 1 or 0
   if self.snowAlpha ~= want then
     local step = elapsed / C.ZONE_FADE_TIME
     if self.snowAlpha < want then
@@ -334,6 +369,38 @@ function Renderer:UpdateZone(engine, elapsed)
     for i = 1, #self.snow do
       self.snow[i].tex:SetAlpha(self.snowAlpha)
     end
+  end
+end
+
+-- On the way down Murky passes the zones it climbed, at the heights where it left
+-- them (engine.zoneY): each sky fades into the one below. In a story chapter
+-- there is only one.
+function Renderer:DrawFallZones(engine)
+  local bounds, y, last = engine.zoneY, engine.murky.y, #self.route
+  if engine.chapter then
+    return
+  end
+  local i = 1
+  while i < last and bounds[i] and y > bounds[i] do
+    i = i + 1
+  end
+  local top = i < last and bounds[i]
+  if i ~= self.fallIndex then
+    self.fallIndex = i
+    self.fade = nil
+    self.view = Zones.Get(self.route[i])
+    self.sky:SetTexture(self.view.sky)
+    self:SetZoneLabel(self.view.name)
+    if top then
+      self.skyNext:SetTexture(Zones.Get(self.route[i + 1]).sky)
+    end
+  end
+  local k = top and 1 - (top - y) / C.FALL_ZONE_FADE or 0
+  if k > 0 then
+    self.skyNext:SetAlpha(k)
+    self.skyNext:Show()
+  else
+    self.skyNext:Hide()
   end
 end
 
@@ -359,6 +426,80 @@ function Renderer:ClearPopups()
   for _, p in ipairs(self.popups) do
     p.active = false
     p.fs:Hide()
+  end
+  self.effectT = math.huge
+  self.effectRing:Hide()
+  self.counterMinus:Hide()
+  for _, p in ipairs(self.burst) do p.tex:Hide() end
+end
+
+-- A feather was picked up, or spent (spent) at a world position.
+function Renderer:FeatherEffect(x, y, spent)
+  self.effectT, self.effectX, self.effectY, self.effectSpent = 0, x, y, spent
+end
+
+-- The effect in progress and the counter.
+function Renderer:DrawFeathers(engine, elapsed, camY)
+  local counter = self.counter
+  local shown = engine.rescue and engine.state ~= "menu" and true or false
+  if shown ~= counter:IsShown() then
+    counter:SetShown(shown)
+  end
+  if not shown and self.effectT == math.huge then
+    return
+  end
+  if self.shownFeathers ~= engine.feathers then
+    self.shownFeathers = engine.feathers
+    self.counterText:SetText("×" .. engine.feathers)
+    self.counterIcon:SetAlpha(engine.feathers > 0 and 1 or 0.4)
+  end
+  local t = self.effectT + elapsed
+  self.effectT = t
+  local spent = self.effectSpent
+  local ring, minus, burst = self.effectRing, self.counterMinus, self.burst
+  local size = COUNTER_ICON
+  local k = t / SPEND_TIME
+  if k < 1 then
+    local w = spent and 26 + 60 * k or 30 + 70 * k
+    ring:SetSize(w, spent and 18 + 26 * k or w)
+    ring:SetAlpha(1 - k)
+    self:Particle(ring, self.effectX, self.effectY - camY - (spent and 16 or 0))
+  else
+    ring:Hide()
+  end
+  for i = 1, BURST do
+    local tex = burst[i].tex
+    if spent and k < 1 then                       -- a handful of feathers under its feet
+      local a, r = ((i - 1) / (BURST - 1) - 0.5) * 2.4, k ^ 0.5
+      tex:SetSize(11, 11)
+      tex:SetAlpha(1 - k * k)
+      Turn(tex, 200 * k * (i % 2 * 2 - 1) + 50 * i, 1)
+      self:Particle(tex, self.effectX + sin(a) * 52 * r, self.effectY - camY - 24 - cos(a) * 30 * r - 14 * k)
+    elseif i == 1 and not spent and t < PICK_TIME then   -- to the counter
+      local p = t / PICK_TIME
+      local e = p * p * (3 - 2 * p)
+      local x, y = self.effectX, self.effectY - camY
+      tex:SetSize(C.FEATHER_SPRITE, C.FEATHER_SPRITE)
+      tex:SetAlpha(1)
+      Turn(tex, 360 * e, 1)
+      self:Particle(tex, x + (C.FIELD_W - 8 - COUNTER_W + 20 - x) * e, y + (C.FIELD_H - 8 - COUNTER_H / 2 - y) * e)
+    else
+      tex:Hide()
+    end
+  end
+  if spent and t < MINUS_TIME then
+    minus:SetPoint("CENTER", counter, "BOTTOMRIGHT", -24, -10 - 14 * t)
+    minus:SetAlpha(1 - t / MINUS_TIME)
+    minus:Show()
+  else
+    minus:Hide()
+    if not spent and t > PICK_TIME and t < PICK_TIME + 0.4 then
+      size = size * (1 + 0.35 * sin((t - PICK_TIME) / 0.4 * math.pi))
+    end
+  end
+  self.counterIcon:SetSize(size, size)
+  if t > MINUS_TIME then
+    self.effectT = math.huge
   end
 end
 
@@ -399,7 +540,7 @@ function Renderer:DrawSnow(elapsed, camY)
   end
   local layer = self.layer
   local t = self.time
-  local blizzard = self.zone and self.zone.wind
+  local blizzard = self.view.wind
   local wind, fall = blizzard and WIND or 0, blizzard and GUST or 1
   for i = 1, #self.snow do
     local s = self.snow[i]
@@ -421,7 +562,8 @@ function Renderer:DrawSnow(elapsed, camY)
   end
 end
 
--- The goal at the end of a chapter's path (b: its target, or nil).
+-- The goal at the end of a chapter's path (b: its target, or nil), or the feather
+-- on the way in Arcade.
 function Renderer:DrawGoal(b, camY)
   local size = self.caged and C.CAGE_SPRITE or C.FEATHER_SPRITE
   local sy = b and b.y - camY
@@ -504,7 +646,7 @@ function Renderer:DrawTargets(engine, camY)
       target:Show()
     end
   end
-  self:DrawGoal(goal, camY)
+  self:DrawGoal(goal or engine.feather.on and engine.feather or nil, camY)
   local k = stepped and stepped.t / JUMP_PUFF_TIME or 1
   for i = 1, 2 do
     local tex = self.jumpPuffs[i].tex
@@ -592,7 +734,7 @@ function Renderer:DrawMurky(engine, camY, elapsed)
       path = MURKY_TEX.idle[floor(t / C.IDLE_BREATH_TIME) % 2 + 1]
     end
   elseif anim == "tumble" then
-    path = MURKY_TEX.tumble[floor(engine.fallTime * 9) % 2 + 1]
+    path = MURKY_TEX.tumble[floor((engine.saving or engine.fallTime) * 9) % 2 + 1]
   else
     path = MURKY_TEX[anim]
   end
@@ -609,9 +751,9 @@ function Renderer:DrawMurky(engine, camY, elapsed)
   local turn, squash, seat = 0, 1, 0
   local padded = losing
   if losing then
-    local t = engine.landing
+    local t = engine.saving and engine.saving - C.SAVE_CATCH_TIME or engine.landing
     if anim == "tumble" then
-      t = engine.fallTime
+      t = engine.saving or engine.fallTime
       turn = (360 * (1.1 * t + 0.42 * t * t)) % 360
     elseif anim == "splat" then
       squash = 1 - 0.38 * exp(-9 * t) * cos(26 * t)
@@ -621,6 +763,8 @@ function Renderer:DrawMurky(engine, camY, elapsed)
       if t < C.RESCUE_BOB_TIME then
         turn = 16 * sin(t * 15) * exp(-2.5 * t)
         squash = 1 + 0.22 * exp(-7 * t) * cos(16 * t)
+      elseif engine.saving then
+        turn = 6 * sin((t - C.RESCUE_BOB_TIME) * 7)
       else
         turn = 5 * sin((t - C.RESCUE_BOB_TIME) * 7) * (C.RESCUE_DOWN_TIME - t) / (C.RESCUE_DOWN_TIME - C.RESCUE_BOB_TIME)
       end
@@ -668,23 +812,20 @@ function Renderer:DrawMurky(engine, camY, elapsed)
 end
 
 -- Pepe rides on Murky's head (x, y: Murky's center on the field; seat: px over
--- his place there, in a crouch or a somersault). When Murky
--- loses he is thrown off, dives back at the end of the fall, catches Murky
--- (engine.rescue), sets it down and sits on its head again.
+-- his place there, in a crouch or a somersault). On the first miss he is thrown
+-- off, dives after Murky, carries it up (engine.saving) and flies away. When Murky
+-- loses he comes back at the end of the fall, catches it, sets it down and sits on
+-- its head again.
 function Renderer:DrawPepe(engine, x, y, seat)
   local tex, size = self.pepe, C.MURKY_SPRITE * PEPE_SIZE
+  local away
   local flap, turn = nil, 0        -- wing beats per second (0: wings up); nil: sitting
   local px, py = x, y + C.MURKY_SPRITE * PEPE_UP + seat
   local t = engine.landing
   if engine.falling then
-    local half = engine.fallTotal * 0.5
-    local thrown, dive = min(PEPE_THROWN, half), min(PEPE_DIVE, half)
+    local dive = min(PEPE_DIVE, engine.fallTotal * 0.5)
     local left = engine.fallTotal - engine.fallTime
-    if engine.fallTime < thrown then
-      local k = engine.fallTime / thrown
-      flap, turn = 16, -400 * k
-      px, py = x - 60 * k, py + 4 + 380 * k * k
-    elseif left < dive then
+    if left < dive then
       local k = 1 - max(left, 0) / dive
       k = 1 - k * k                -- 1 far away, 0 at Murky
       flap, turn = 0, 62 * k
@@ -693,6 +834,21 @@ function Renderer:DrawPepe(engine, x, y, seat)
       tex:Hide()
       return
     end
+  elseif engine.saving then
+    local s = engine.saving
+    if s < PEPE_THROWN then
+      local k = s / PEPE_THROWN
+      flap, turn = 16, -200 * k
+      px, py = x - 46 * k, py + 70 * k
+    elseif s < C.SAVE_CATCH_TIME then
+      local k = (s - PEPE_THROWN) / (C.SAVE_CATCH_TIME - PEPE_THROWN)
+      k = 1 - k * k * (3 - 2 * k)          -- 1 far away, 0 at Murky
+      flap, turn = 0, 50 * k
+      px, py = x - 46 * k, y + PEPE_HOLD + 66 * k
+    else
+      flap = 16
+      py = y + PEPE_HOLD
+    end
   elseif t and t < C.RESCUE_DOWN_TIME then
     flap = t < C.RESCUE_BOB_TIME and 18 or 11
     py = y + PEPE_HOLD
@@ -700,6 +856,16 @@ function Renderer:DrawPepe(engine, x, y, seat)
     local k = (t - C.RESCUE_DOWN_TIME) / (C.RESCUE_TIME - C.RESCUE_DOWN_TIME)
     flap = 11
     py = y + PEPE_HOLD + 9 * sin(k * math.pi) + (C.MURKY_SPRITE * PEPE_UP - PEPE_HOLD) * k
+  elseif engine.saved and engine.state ~= "gameover" then
+    local k = (engine.time - engine.savedAt) / C.SAVE_LEAVE_TIME     -- off to the farther side
+    if k >= 1 then
+      tex:Hide()
+      return
+    end
+    away = engine.savedX > C.FIELD_W / 2 and -1 or 1
+    flap, turn = 14, -14
+    px = engine.savedX + away * (40 * k + 330 * k * k)
+    py = engine.savedY - engine.camera.y + PEPE_HOLD + 30 * sin(3 * k) + 250 * k * k
   end
   local path = PEPE_TEX
   if flap then
@@ -710,7 +876,7 @@ function Renderer:DrawPepe(engine, x, y, seat)
     tex:SetTexture(path)
     self.pepeTex = path
   end
-  Turn(tex, turn, flap and 1 or self.murkyFacing)
+  Turn(tex, turn, away or flap and 1 or self.murkyFacing)
   tex:SetSize(size, size)
   self:Particle(tex, px, py)
 end
@@ -729,10 +895,30 @@ local function HideAll(list)
   for i = 1, #list do list[i].tex:Hide() end
 end
 
+-- Pepe's flying feathers, t seconds after he caught Murky; y: height of the first.
+function Renderer:DrawCatch(t, x, y)
+  local k = t / 1.5
+  for i = 1, FEATHERS do
+    local p = self.feathers[i]
+    if t >= 0 and k < 1 then
+      p.tex:SetSize(8, 8)
+      p.tex:SetAlpha(1 - k)
+      self:Particle(p.tex, x + (p.a * 2 - 1) * 34 + 7 * sin(t * 5 + i * 2), y - 10 * i - 50 * t)
+    else
+      p.tex:Hide()
+    end
+  end
+end
+
 -- Murky's crash (dust, clods, stars) or Pepe's rescue (feathers, a little dust
 -- when it touches the ground). Everything follows engine.landing, so a pause freezes it.
 function Renderer:DrawLanding(engine, camY)
   local t = engine.landing
+  if engine.saving then
+    self.landingShown = true
+    self:DrawCatch(engine.saving - C.SAVE_CATCH_TIME, engine.caughtX, engine.caughtY - camY + 30)
+    return
+  end
   if not t then
     if self.landingShown then
       HideAll(self.puffs)
@@ -746,17 +932,7 @@ function Renderer:DrawLanding(engine, camY)
   self.landingShown = true
   local x, ground = engine.murky.x, C.GROUND_Y - 6 - camY    -- under Murky's feet
   if engine.rescue then
-    for i = 1, FEATHERS do
-      local p = self.feathers[i]
-      local k = t / 1.5
-      if k < 1 then
-        p.tex:SetSize(8, 8)
-        p.tex:SetAlpha(1 - k)
-        self:Particle(p.tex, x + (p.a * 2 - 1) * 34 + 7 * sin(t * 5 + i * 2), ground + 138 - 10 * i - 50 * t)
-      else
-        p.tex:Hide()
-      end
-    end
+    self:DrawCatch(t, x, ground + 138)
     local k = (t - C.RESCUE_DOWN_TIME) / (C.RESCUE_TIME - C.RESCUE_DOWN_TIME)
     if k >= 0 then
       for i = 1, 2 do
@@ -835,6 +1011,7 @@ function Renderer:Draw(engine, elapsed)
   self:DrawWhelps(engine, camY)
   self:DrawMurky(engine, camY, elapsed)
   self:DrawLanding(engine, camY)
+  self:DrawFeathers(engine, elapsed, camY)
   self:DrawPopups(elapsed, camY)
   self:DrawHint(engine)
 end

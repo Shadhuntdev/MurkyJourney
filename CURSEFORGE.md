@@ -64,7 +64,7 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 
 ## Features
 
-- **Story mode:** Murky's friend Pepe, a little red bird, fell asleep on the wrong head and ended up in Onyxia's Lair. Climb ten zones, one per chapter, following his feathers. Free him and he rides along in Arcade.
+- **Story mode:** Murky's friend Pepe, a little red bird, fell asleep on the wrong head and ended up in Onyxia's Lair. Climb ten zones, one per chapter, following his feathers. Free him and he rides along in Arcade: he **saves you from one fall** in each run, and drops a **feather** every 200 targets that you can spend on an **extra jump** (click in mid-air).
 - **Arcade:** climb without end and beat your record.
 - Mouse-only controls: smooth, easy to learn, hard to master.
 - Original hand-drawn style art: Murky, Pepe, whelps and 13 zones, from the meadows of Elwynn to Onyxia's Lair.
@@ -163,6 +163,7 @@ CurseForge no tiene descripciones por idioma; si quieres, agrégala al final de 
 - Toca un **objetivo** para rebotar más alto; cada uno vale más que el anterior.
 - Atrapa un **dragoncito** que cruza el cielo para **duplicar tu puntuación**.
 - Si fallas los objetivos, Murky cae hasta el suelo y termina la partida.
+- Cuando rescatas a **Pepe** en el modo historia, te acompaña en Arcade: te salva de una caída por partida y deja una **pluma** cada 200 objetivos, que puedes gastar en un **salto extra** (clic en el aire).
 - Cada 50 objetivos llegas a una **zona** nueva, según tu facción: Bosque de Elwynn o Durotar al principio, hasta Cuna del Invierno y las Tierras de la Peste del Este.
 
 Tu récord y tus 10 mejores partidas (con la zona a la que llegaste) se guardan por cuenta. El marcador tiene tres pestañas: las tuyas, y la mejor partida de cada compañero de **hermandad** y de cada **amigo** que también usa el addon. Hay una barra lateral con tu récord y los mejores de cada lista, 5 skins, un botón en el minimapa y una pantalla de **Opciones** (skin, tamaño de la ventana, botón del minimapa y compartir). El juego está en inglés y en español.

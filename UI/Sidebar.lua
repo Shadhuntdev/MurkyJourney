@@ -145,7 +145,7 @@ function Sidebar:Refresh()
         line.name:SetText(Boards.ZoneName(row.zone) .. " · " .. L.YARDS:format(row.height or 0))
         line.name:SetTextColor(skin.text[1], skin.text[2], skin.text[3])
       else
-        line.name:SetText(row.own and (row.name .. " " .. L.YOU_TAG) or row.name)
+        line.name:SetText(row.name)
         line.name:SetTextColor(NameColor(row, skin))
       end
       line.score:SetText(Boards.Number(row.score))

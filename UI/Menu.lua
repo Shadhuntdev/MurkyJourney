@@ -318,6 +318,7 @@ function Menu.Create(field, game)
   results:ClearAllPoints()
   results:SetPoint("TOPLEFT")
   results:SetPoint("BOTTOMRIGHT", 0, RESULTS_GROUND_GAP)
+  results:SetScript("OnMouseDown", function() game.engine:Jump() end)   -- Murky hops behind it
   self.results = results
 
   local rTitle = Widgets.Text(results, 42, "title", "OVERLAY", "THICKOUTLINE")
@@ -462,7 +463,7 @@ function Menu:RefreshScores()
         values = { HUD.FormatNumber(row.score), L.YARDS:format(row.height or 0), Boards.ZoneName(row.zone),
           tostring(row.targets or 0), API.FormatDate(row.date) }
       else
-        values = { row.own and (row.name .. " " .. L.YOU_TAG) or row.name, HUD.FormatNumber(row.score),
+        values = { row.name, HUD.FormatNumber(row.score),
           L.YARDS:format(row.height or 0), Boards.ZoneName(row.zone), API.FormatDate(row.date) }
       end
       local text = skin.sheetText
