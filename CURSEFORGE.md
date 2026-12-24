@@ -71,7 +71,7 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 - **Story mode:** Murky's friend Pepe, a little red bird, fell asleep on the wrong head and ended up in Onyxia's Lair. Climb ten zones, one per chapter, following his feathers. Free him and he rides along in Arcade: he **saves you from one fall** in each run, and drops a **feather** every 200 targets that you can spend on an **extra jump** (click in mid-air).
 - **Arcade:** climb without end and beat your record.
 - Mouse-only controls: smooth, easy to learn, hard to master.
-- Original hand-drawn style art: Murky, Pepe, whelps and 13 zones, from the meadows of Elwynn to Onyxia's Lair.
+- Original cartoon-style art: Murky, Pepe, whelps and 13 zones, from the meadows of Elwynn to Onyxia's Lair.
 - **High Scores with three tabs:** your 10 best games (with the zone you reached), and the best game of each **guildmate** and **friend** who also runs Murky's Journey, ranked, yours included. A player's alts count as one.
 - **Sidebar** beside the field with your record and the top 15 of each list. Fold it away with the arrow in the title bar.
 - **5 skins:** Alliance Blue, Horde Red, Arcane Violet, Classic and Black Dragon Scale, the prize for finishing the story. You start with your faction's.
@@ -117,6 +117,10 @@ Classic clients are not supported yet.
 ## Feedback
 
 Found a bug or have an idea? Open an issue on [GitHub](https://github.com/Shadhuntdev/MurkyJourney/issues).
+
+## AI disclaimer
+
+This addon was made with heavy use of AI (Claude). It wrote most of the code and the scripts that generate the art and sound effects, and it helped with the trailer and this description. The idea, the design decisions and the in-game testing are the author's. No art was taken from the game or from other games, and the full source is on [GitHub](https://github.com/Shadhuntdev/MurkyJourney).
 
 ## Support
 
@@ -177,4 +181,6 @@ Tu récord y tus 10 mejores partidas (con la zona a la que llegaste) se guardan 
 **Qué se comparte:** solo tu mejor partida (puntuación, altura, zona, clase y fecha, con la versión del addon y un identificador aleatorio que agrupa tus personajes en una fila), como mensajes ocultos de addon (nunca en el chat), con tu hermandad y tus amigos que usan el addon. Nada se envía en combate. Puedes desactivarlo en Opciones o con `/murky share guild off` y `/murky share friends off`.
 
 El addon es gratis. Si te gusta, puedes apoyarlo en [Ko-fi](https://ko-fi.com/shadhunt).
+
+**Aviso sobre IA:** este addon se hizo con mucho uso de IA (Claude). Escribió la mayor parte del código y los scripts que generan el arte y los efectos de sonido, y ayudó con el tráiler y esta descripción. La idea, las decisiones de diseño y las pruebas en el juego son del autor. No se tomó arte del juego ni de otros juegos, y el código completo está en [GitHub](https://github.com/Shadhuntdev/MurkyJourney).
 ```
