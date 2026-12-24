@@ -16,16 +16,19 @@ A small winter arcade minigame for World of Warcraft. Guide Murky, a jumpy baby 
 - Move the **mouse** left and right: Murky follows the cursor smoothly and runs toward it (it turns around to face where it moves). You don't need to press any button.
 - Touching a **target** (for now, a white circle) bounces Murky up. The n-th target is worth n × 10 points (10, 20, 30, …). Each bounce is just high enough to land on the second target above (so you can skip one) but never reaches the third, however close together they are, and long enough to cross the whole field when a target is on the other side.
 - Catching a **whelp** (a baby dragon flying across the screen) doubles your score (×2) and bounces you up, like a target.
-- Murky starts standing on the ground: **click** the play field to make the first jump. Before the first target you can land and jump again. After that, if it misses the targets and falls out of the screen, it falls all the way back to the start (faster and faster) and the game ends when it lands.
+- Murky starts standing on the ground: **click** the play field to make the first jump. Before the first target you can land and jump again. After that, if it misses the targets and falls out of the screen, it falls all the way back to the start (faster and faster, through the zones it climbed) and the game ends when it lands.
 - At the top of each jump Murky hangs in the air for a moment before it starts to fall.
-- On the results screen Murky can still walk on the ground, following the mouse.
+- On the results screen Murky can still walk on the ground, following the mouse, and hops when you click.
 - The higher you climb, the smaller the targets get, the farther apart they are and the more they sway.
 - Every 50 targets you reach a new **zone**, following the classic leveling path of your character's faction: Elwynn Forest (Alliance) or Durotar (Horde) first, up to Winterspring, the Eastern Plaguelands and, from 450 targets on, Onyxia's Lair. The zone name appears on screen when you get there.
 
 ### Modes
 
 - **Arcade**: climb without end for the best score. This is the mode of the record, the High Scores and the guild and friends lists.
-- **Story**: Pepe, the little red bird who naps on Murky's head, fell asleep on the wrong head: a whelp's, who flew home to Onyxia. Climb the ten zones, one per chapter, to rescue him. A chapter ends at one of Pepe's feathers, 200 targets up (the last one, at his cage), and is a bit harder than Arcade. If you fall you repeat the chapter; each feather is a checkpoint: completed chapters are kept, you go on from the next one, and you can replay any from the map. The story does not count for the record or the lists. When you finish it, Pepe rides on Murky's head in Arcade and, when you lose, catches Murky just before the ground.
+- **Story**: Pepe, the little red bird who naps on Murky's head, fell asleep on the wrong head: a whelp's, who flew home to Onyxia. Climb the ten zones, one per chapter, to rescue him. A chapter ends at one of Pepe's feathers, 200 targets up (the last one, at his cage), and is a bit harder than Arcade. If you fall you repeat the chapter; each feather is a checkpoint: completed chapters are kept, you go on from the next one, and you can replay any from the map. The story does not count for the record or the lists. When you finish it, Pepe rides on Murky's head in Arcade and helps:
+  - **He saves you once per run:** the first time you miss, he catches Murky, carries it over the second target above and flies off. The targets skipped give nothing. When you lose, he comes back to catch Murky just before the ground.
+  - **His feathers:** every 200 targets you touch, one appears a bit further up. Picking it up bounces Murky, without points. The counter at the top right shows how many you have in this run.
+  - **Extra jump:** a click in mid-air spends a feather on a jump like the first one.
 
 **While the addon is in beta, every new version deletes all scores**: the record, the High Scores, the guild and friends lists and the best score of each chapter. The first final version starts from zero too. Your completed chapters and your options are kept. Guildmates and friends appear in your lists once they have the same version.
 
@@ -39,7 +42,7 @@ Turn this off in **Options → AddOns → Murky's Journey** ("Open the game when
 
 ### Test mode
 
-**Options → AddOns → Murky's Journey** also has a **Test mode** check button, to see the whole game quickly: a new zone every 10 targets, story chapters of 10 targets (the ones you complete are saved, without a best score), and a click in mid-air bounces.
+**Options → AddOns → Murky's Journey** also has a **Test mode** check button, to see the whole game quickly: a new zone every 10 targets, story chapters of 10 targets (the ones you complete are saved, without a best score), a feather every 10 targets in Arcade, and a click in mid-air bounces (it spends your feathers first).
 
 ## Installation
 
@@ -67,7 +70,7 @@ To install from this repository without building, copy the whole folder. Only `M
 | `/murkyjourney flight off` | Don't open the game on takeoff (`on`: open it, the default) |
 | `/murkyjourney resetrecord` | Delete your record and the High Scores |
 
-The logo button on the edge of the minimap opens and closes the game; drag it to move it around the minimap. In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, and it keeps its position and scale between sessions.
+The logo button on the edge of the minimap opens and closes the game; drag it to move it around the minimap. In Retail the game is also in the AddOns menu on the minimap (addon compartment). You can drag the window by its title bar, its frame or the sidebar, and it keeps its position and scale between sessions.
 
 ## Saved data
 

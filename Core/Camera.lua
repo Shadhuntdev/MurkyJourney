@@ -78,6 +78,17 @@ function Camera.FollowFall(cam, murkyY, vy, dt)
   end
 end
 
+-- While Pepe carries Murky: down after it, and up to where the camera rests with
+-- the target at baseY as the last one hit.
+function Camera.FollowSave(cam, murkyY, baseY, dt)
+  local H = C.FIELD_H
+  local desired = math.min(murkyY - H * 0.3, baseY - H * C.CAMERA_BASE)
+  cam.y = math.max(cam.y + (desired - cam.y) * (1 - exp(-9 * dt)), 0)
+  if cam.y > cam.highest then
+    cam.highest = cam.y
+  end
+end
+
 -- Is a world height (with a margin) inside the visible window?
 function Camera.IsVisible(cam, y, margin)
   margin = margin or 0

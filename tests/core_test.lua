@@ -487,6 +487,107 @@ do
   end
 end
 
+-- 6c2. Pepe along: one save per run, his feathers and the extra jump --------------------------
+do
+  local every = C.FEATHER_TARGETS
+  C.FEATHER_TARGETS = 10
+  local function Miss(e) return e.murky.x < C.FIELD_W / 2 and C.FIELD_W or 0 end
+  local saves, visible, skipped, went, reached, shown, picked, overs, zonesUp = 0, true, true, 0, true, 0, 0, 0, true
+  for seed = 1, 20 do
+    local e = MJ.Engine.New(MakeRng(seed * 977))
+    e.rescue = true
+    local ev = {}
+    e:SetListener(function(name) ev[name] = (ev[name] or 0) + 1 end)
+    e:Start()
+    while e.time < 120 and e.score.targets < 12 + seed do e:Jump() e:Update(1 / 60, BotTarget(e)) end
+    e.feathers = 0
+    local n = 0
+    while e.state == "playing" and not e.saving and n < 60 * 60 do e:Update(1 / 60, Miss(e)) n = n + 1 end
+    local score, targets, lastY = e.score.score, e.score.targets, e.lastTargetY
+    while e.saving do
+      e:Update(1 / 60, 30)
+      local y = e.murky.y - e.camera.y
+      if e.saving and e.saving > C.SAVE_CATCH_TIME and (y < 20 or y > C.FIELD_H - 20) then visible = false end
+      if e:Jump() then visible = false end
+    end
+    skipped = skipped and e.score.score == score and e.score.targets == targets
+    if e.lastTargetY > lastY + 2 * C.TARGET_GAP_MIN - 40 and e.murky.y > e.lastTargetY then went = went + 1 end
+    n = 0
+    while e.score.targets < targets + 25 and e.state == "playing" and not e.falling and n < 60 * 90 do
+      e:Update(1 / 60, BotTarget(e))
+      n = n + 1
+    end
+    reached = reached and e.score.targets >= targets + 25
+    saves = saves + (ev.save or 0)
+    shown, picked = shown + math.floor(e.score.targets / 10), picked + (ev.feather or 0)
+    for i = 2, #e.zoneY do zonesUp = zonesUp and e.zoneY[i] > e.zoneY[i - 1] end
+    e.feathers = 0
+    n = 0
+    while e.state == "playing" and n < 60 * 60 do e:Update(1 / 60, Miss(e)) n = n + 1 end
+    if e.state == "gameover" and ev.save == 1 and ev.saved == 1 and ev.fall == 1 then overs = overs + 1 end
+  end
+  check(saves == 20 and overs == 20, "Pepe saves the first miss only (" .. saves .. ", " .. overs .. ")")
+  check(visible and skipped, "carried in view, and the targets skipped give nothing")
+  check(went == 20 and reached, "left over the second target up, and the run goes on (" .. went .. ")")
+  print(string.format("  feathers picked up by a bot going for the targets: %d of %d", picked, shown))
+  check(picked >= shown * 0.6 and zonesUp, "his feathers are on the way")
+
+  -- picking one up: a bounce, no points
+  local e = MJ.Engine.New(MakeRng(5))
+  e.rescue = true
+  e:Start()
+  local at
+  e:SetListener(function(name) if name == "feather" then at = { e.score.targets, e.score.score, e.bounceTime } end end)
+  while e.time < 60 and e.score.targets < 5 do e:Jump() e:Update(1 / 60, BotTarget(e)) end
+  local t, s = e.score.targets, e.score.score
+  e.feather.cx, e.feather.y, e.feather.on = e.murky.x, e.murky.y, true
+  e.murky.vy, e.murky.launchT = -100, 0
+  e:Update(C.STEP * 1.01, nil)
+  check(at and at[1] == t and at[2] == s and at[3] == 0 and e.feathers == 1 and not e.feather.on, "a feather bounces Murky and gives no points")
+  -- spending it
+  check(not e:Jump() and e.feathers == 1, "a double click spends nothing")
+  e.bounceTime, e.murky.launchT, e.murky.vy = 1, 0, 450
+  check(not e:Jump() and e.feathers == 1, "nor does a click while it rises faster than that")
+  e.murky.vy = -300
+  check(e:Jump() and e.feathers == 0 and e.score.score == s and e.bounceTime == 0, "a click in mid-air spends a feather")
+  local y0, top = e.murky.y, 0
+  e.targets.active, e.whelps.active = {}, {}
+  for _ = 1, 90 do e:Update(1 / 60, nil) top = math.max(top, e.murky.y - y0) end
+  check(math.abs(top - MJ.Physics.ApexHeight(C.GROUND_HOP_V)) < 3 or e.score.targets > t, "as high as the first jump")
+  e.bounceTime = 1
+  check(not e:Jump(), "without feathers there is no extra jump")
+  -- landing on the snow is a miss too; a story chapter has none of this
+  for _, chapter in ipairs({ false, 3 }) do
+    e = MJ.Engine.New(MakeRng(5))
+    e.rescue = not chapter
+    e:Start(chapter or nil)
+    e.onGround, e.score.targets, e.lastTargetY = false, 9, 120
+    e.murky.y, e.murky.vy = e:GroundCenter() + 2, -150
+    for i = #e.targets.active, 1, -1 do if e.targets.active[i].y < 125 then table.remove(e.targets.active, i) end end
+    e:Update(1 / 30, nil)
+    check((e.saving ~= nil) == not chapter and (e.landing ~= nil) == not not chapter, "on the snow: " .. (chapter and "a chapter ends" or "Pepe takes it up"))
+    if not chapter then
+      local low = math.huge
+      while e.saving do e:Update(1 / 60, nil) low = math.min(low, e.murky.y) end
+      check(low >= e:GroundCenter() and e.state == "playing", "without going under the ground")
+      e:Start()
+      check(not e.saved and e.feathers == 0 and not e.feather.on and #e.zoneY == 0, "a new run starts over")
+    end
+  end
+  -- the results screen: Murky hops, the camera stays
+  e:GameOver("fall")
+  check(e:Jump() and not e:Jump(), "a hop on the results screen, one at a time")
+  local cam, high, anims = e.camera.y, 0, {}
+  for _ = 1, 60 * 3 do
+    e:Update(1 / 60, 400)
+    high = math.max(high, e.murky.y - e:GroundCenter())
+    anims[e:GetMurkyAnim()] = true
+  end
+  check(high > 150 and e.murky.y == e:GroundCenter() and e.camera.y == cam and e.state == "gameover", "it comes back down")
+  check(anims.crouch and anims.leap and anims.fall and not e.hopping, "with the jump's animation")
+  C.FEATHER_TARGETS = every
+end
+
 -- 6d. The jump animation: a spring, a somersault with every whelp and with few targets ----------
 do
   local order = { crouch = 1, leap = 2, flip = 3, rise = 4, apex = 5, fall = 6 }

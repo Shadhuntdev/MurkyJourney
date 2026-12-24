@@ -13,6 +13,7 @@ ignore:
   - CURSEFORGE.md
   - AGENTS.md
   - COMPATIBILITY.md
+  - TODO.md
   - Assets/README.md
   - build.bat
   - buildRelease.ps1

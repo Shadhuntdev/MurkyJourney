@@ -725,7 +725,7 @@ do
   local s = lose()
   db.best, db.scores = best, list
   check(s.tumble and s.turned and s.hang and s.idle and not s.splat, "Arcade with Pepe: he catches Murky")
-  check(s.alone and s.pepe_up and s.pepe_down and s.feathers and not s.stars, "he is thrown off and flies back")
+  check(s.alone and s.pepe_up and s.pepe_down and s.feathers and not s.stars, "he flies back from afar")
   check(engine.state == "gameover" and s.clean and r.pepe:IsShown() and r.pepeTex:find("pepe$"), "and ends on Murky's head")
   Game:StartGame(3)
   Frame(win, 1 / 60)
@@ -736,6 +736,111 @@ do
   check(db.best.games == games and #db.scores == scores, "the story touches no record")
   check(created.frames == objects[1] and created.textures == objects[2] and created.fontstrings == objects[3],
     "the story creates no objects")
+  -- Pepe's tricks in Arcade: the card, his feathers, the extra jump, the save
+  do
+    local pepeUp
+    local function burst() local n = 0 for _, p in ipairs(r.burst) do if p.tex:IsShown() then n = n + 1 end end return n end
+    check(not r.counter:IsShown(), "no feather counter in a chapter")
+    db.story.tips = false
+    Game:StartGame()
+    Frame(win, 1 / 60)
+    check(story.tips:IsShown() and r.counter:IsShown() and r.counterText._text == "×0", "the card explains them, and the counter shows")
+    Click(Game)
+    Frame(win, 1 / 60)
+    check(not story.tips:IsShown() and db.story.tips, "the first click closes it")
+    Game:StartGame()
+    Frame(win, 1 / 60)
+    check(not story.tips:IsShown(), "and it does not come back")
+    Click(Game)
+    for _ = 1, 60 * 60 do
+      if engine.score.targets >= 4 then break end
+      SetCursorFieldX(BotX(engine))
+      Frame(win, 1 / 60)
+    end
+    local f = engine.feather
+    f.cx, f.y, f.on = 100, engine.camera.y + 500, true
+    r:Draw(engine, 0)
+    check(r.goal:IsShown() and r.goal._tex:find("feather", 1, true) and not r.chain:IsShown(), "the feather is drawn")
+    f.on, engine.feathers = false, 1
+    engine:Emit("feather", 100, engine.camera.y + 500)
+    r:Draw(engine, 0.1)
+    check(not r.goal:IsShown() and burst() == 1 and r.counterText._text == "×1", "it flies to the counter")
+    r:Draw(engine, 2) r:Draw(engine, 0.1)
+    check(burst() == 0 and not r.effectRing:IsShown(), "and is gone")
+    engine.bounceTime, engine.murky.launchT, engine.murky.vy = 1, 0, -200
+    Click(Game)
+    r:Draw(engine, 0.1)
+    check(engine.feathers == 0 and burst() == 7 and r.counterMinus:IsShown() and r.counterText._text == "×0", "a click in mid-air spends it")
+    -- in a chapter nothing of it is left
+    Game:StartGame(3)
+    Frame(win, 1 / 60)
+    check(burst() == 0 and not r.counterMinus:IsShown() and not r.effectRing:IsShown() and not r.counter:IsShown(), "a chapter clears it")
+    -- the save
+    Game:StartGame()
+    Click(Game)
+    for _ = 1, 60 * 60 do
+      if engine.score.targets >= 6 then break end
+      SetCursorFieldX(BotX(engine))
+      Frame(win, 1 / 60)
+    end
+    engine.murky.y, engine.murky.vy, engine.murky.launchT = engine.camera.y - 30, -300, 0
+    Frame(win, 1 / 60)
+    check(engine.saving, "the first miss")
+    while engine.saving do
+      Frame(win, 1 / 60)
+      pepeUp = pepeUp or (r.murkyTex:find("murky_hang", 1, true) and r.pepe:IsShown() and r.pepeTex:find("pepe_", 1, true))
+    end
+    check(pepeUp and engine.state == "playing" and not menu.results:IsShown(), "Pepe carries Murky up and the run goes on")
+    r:Draw(engine, 0)
+    check(r.pepe:IsShown(), "he flies off")
+    engine.time = engine.time + 2
+    r:Draw(engine, 0)
+    check(not r.pepe:IsShown(), "and is gone")
+  end
+  -- the way down goes through the zones climbed
+  db.best, db.scores = { score = 0 }, {}
+  do
+    Game:StartGame()
+    Click(Game)
+    for i = 1, 4 do engine.zoneY[i] = 4400 * i end
+    engine.score.targets, engine.score.score, engine.saved, engine.savedAt = 210, 500, true, -9
+    engine.murky.y = 4400 * 4 + 1500
+    engine.camera.y = engine.murky.y - 100
+    Frame(win, 0)
+    local reached = r.zone.id
+    check(reached == MJ.Zones.Route("Alliance")[5], "zone 5 reached")
+    engine:StartFall(engine:GroundCenter())
+    local order, fades = {}, true
+    for _ = 1, 60 * 7 do
+      if engine.state ~= "playing" then break end
+      Frame(win, 1 / 60)
+      if engine.falling and order[#order] ~= r.view.id then
+        order[#order + 1] = r.view.id
+        fades = fades and r.sky._tex == r.view.sky and r.zone.id == reached
+      end
+    end
+    local route = MJ.Zones.Route("Alliance")
+    check(table.concat(order, " ") == table.concat({ route[5], route[4], route[3], route[2], route[1] }, " ") and fades,
+      "the fall shows the zones on the way back (" .. table.concat(order, " ") .. ")")
+    check(engine.state == "gameover" and #db.scores == 1 and db.scores[1].zone == reached, "the score keeps the zone reached")
+    check(not r.skyNext:IsShown(), "and ends in the first one")
+    -- a click behind the results
+    menu.results._scripts.OnMouseDown(menu.results, "LeftButton")
+    Frame(win, 0.1)
+    check(engine.hopping and engine.murky.y > engine:GroundCenter() and menu.results:IsShown(), "Murky hops behind the results")
+  end
+  db.best, db.scores = best, list
+  check(created.frames == objects[1] and created.textures == objects[2] and created.fontstrings == objects[3],
+    "none of it creates objects")
+  -- the window is dragged from its frame, not from the field
+  do
+    local moved, point = 0, win.GetPoint
+    local start, stop = win.StartMoving, win.StopMovingOrSizing
+    win.StartMoving, win.StopMovingOrSizing = function() moved = moved + 1 end, function() moved = moved + 10 end
+    win._scripts.OnDragStart(win) win._scripts.OnDragStop(win)
+    check(moved == 11 and not Game.window.field._scripts.OnDragStart and Game.window.header._scripts.OnDragStart, "drag the window from its frame")
+    win.StartMoving, win.StopMovingOrSizing, win.GetPoint = start, stop, point
+  end
   -- a new game while Murky falls, or gets up: the lost run counts first
   db.best, db.scores = { score = 0 }, {}
   for i, stage in ipairs({ "falling", "landing" }) do
@@ -924,7 +1029,7 @@ do
   check(menu.tabs.guild:IsSelected() and menu.hsEmpty:IsShown()
     and menu.hsEmpty._text == MJ.L.NO_GUILD, "guild tab outside a guild (" .. tostring(menu.hsEmpty._text) .. ")")
   menu.tabs.friends._scripts.OnClick(menu.tabs.friends)
-  check(menu.tabs.friends:IsSelected() and menu.hsRows[1][1]._text == "Murkfan " .. MJ.L.YOU_TAG
+  check(menu.tabs.friends:IsSelected() and menu.hsRows[1][1]._text == "Murkfan"
     and menu.hsEmpty._text == MJ.L.NO_FRIEND_SCORES, "friends tab: only you so far")
   side.tabs.guild._scripts.OnClick(side.tabs.guild)
   check(MurkyJourneyDB.sideScope == "guild" and side.empty._text == MJ.L.NO_GUILD, "sidebar guild tab")

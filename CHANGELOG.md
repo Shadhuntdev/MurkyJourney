@@ -7,6 +7,20 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.7.0-beta] - 2026-12-23
+
+### Added
+- **Pepe saves you once per Arcade run**, once you have rescued him: the first time you miss, he catches Murky at once, carries it over the second target above and flies off. The targets skipped give nothing.
+- **Pepe's feathers**, in Arcade with him: every 200 targets you touch, one appears a bit further up. Picking it up bounces Murky like a target, without points. A counter at the top of the field shows how many you have; they last for that run.
+- **An extra jump:** a click in mid-air spends a feather on a jump like the first one.
+- A card explains all three on the first Arcade run with Pepe.
+- After losing, a click makes Murky hop behind the results. Just for fun.
+
+### Changed
+- **When Murky falls you see the zones you climbed**, from the last to the first, with their names. Long falls take a bit longer (up to 5 seconds) so you can see them.
+- The window can be dragged from its whole frame and the sidebar, not only from the title bar.
+- Your name no longer has "(you)" after it in the lists; your row is still highlighted.
+
 ## [0.6.0-beta] - 2026-12-23
 
 ### Added

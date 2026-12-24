@@ -110,6 +110,7 @@ function Screens:HideAll()
   self.intro:Hide()
   self.map:Hide()
   self.card:Hide()
+  self.tips:Hide()
   self.done:Hide()
   self.ending:Hide()
 end
@@ -286,6 +287,33 @@ function Screens:CreateCard(field)
   goal:SetPoint("BOTTOM", 0, 14)
   self.card, self.cardTitle, self.cardText, self.cardGoal = f, title, text, goal
   f:Hide()
+
+  -- What Pepe brings to Arcade, on the first run with him
+  local tips = CreateFrame("Frame", nil, field)    -- (no mouse either)
+  tips:SetFrameLevel(field:GetFrameLevel() + 8)
+  tips:SetSize(450, 288)
+  tips:SetPoint("TOP", 0, -48)
+  Widgets.Panel(tips, "card", { w = 450, h = 288 })
+  local head = Widgets.Text(tips, 22, "gold")
+  head:SetPoint("TOP", 0, -16)
+  head:SetText(L.TIPS_TITLE)
+  for i, tip in ipairs({ { "pepe_up", 46, L.TIP_SAVE }, { "feather", 34, L.TIP_FEATHER }, { "murky_leap", 50, L.TIP_JUMP } }) do
+    local y = -86 - (i - 1) * 74
+    local art = tips:CreateTexture(nil, "ARTWORK")
+    art:SetTexture(API.Asset(tip[1]))
+    art:SetSize(tip[2], tip[2])
+    art:SetPoint("CENTER", tips, "TOPLEFT", 48, y)
+    local name = Widgets.Text(tips, 16, "title")
+    name:SetPoint("BOTTOMLEFT", tips, "TOPLEFT", 88, y + 2)
+    name:SetText(tip[3][1])
+    local line = Widgets.Text(tips, 13, "text")
+    line:SetPoint("TOPLEFT", tips, "TOPLEFT", 88, y - 3)
+    line:SetWidth(346)
+    line:SetJustifyH("LEFT")
+    line:SetText(tip[3][2])
+  end
+  self.tips = tips
+  tips:Hide()
 end
 
 function Screens:SetChapter(chapter, zone, goal)
@@ -294,11 +322,15 @@ function Screens:SetChapter(chapter, zone, goal)
   self.cardGoal:SetText((chapter == Story.COUNT and L.STORY_GOAL_CAGE or L.STORY_GOAL):format(goal))
 end
 
--- Called every frame by the addon's OnUpdate: the card is up until Murky jumps.
+-- Called every frame by the addon's OnUpdate: a card is up until Murky jumps.
 function Screens:Update(engine)
   local want = engine.chapter ~= nil and engine:IsWaitingForJump()
   if want ~= self.card:IsShown() then
     self.card:SetShown(want)
+  end
+  want = engine.rescue and not self.game.db.story.tips and engine:IsWaitingForJump() or false
+  if want ~= self.tips:IsShown() then
+    self.tips:SetShown(want)
   end
 end
 

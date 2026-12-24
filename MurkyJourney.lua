@@ -57,7 +57,8 @@ local defaults = {
   },
   minimap = { hide = false, angle = 225 },   -- UI/MinimapButton.lua
   testMode = false,        -- Options > AddOns: a new zone every TEST_ZONE_TARGETS targets
-  story = { done = 0, best = {}, seen = false },   -- story mode progress (Core/Story.lua)
+  -- story mode progress (Core/Story.lua); tips: the card on Pepe's tricks in Arcade was shown
+  story = { done = 0, best = {}, seen = false, tips = false },
   flight = {
     autoOpen = true,       -- open the game on takeoff (Options > AddOns)
     routes = {},           -- "From>To" -> seconds (Core/Flight.lua)
@@ -155,7 +156,7 @@ function Game:Build()
     self:OnWindowHidden()
   end)
 
-  -- Click on the play field: first jump from the snow
+  -- Click on the play field: first jump from the snow, or one of Pepe's feathers in mid-air
   local field = self.window.field
   field:EnableMouse(true)
   field:SetScript("OnMouseDown", function()
@@ -193,6 +194,10 @@ function Game:OnEngineEvent(event, a, b)
     self.renderer:Popup("+" .. b, a.cx, a.y + 26)
   elseif event == "whelp" then
     self.renderer:Popup("x2!", a.x, a.y + 24, true)
+  elseif event == "feather" or event == "spend" then
+    self.renderer:FeatherEffect(a, b, event == "spend")
+  elseif event == "hop" and self.engine.rescue then
+    self.db.story.tips = true        -- (the card with Pepe's tricks has been read)
   elseif event == "chapter" then
     self:OnChapterDone(a)
   elseif event == "gameover" and self.engine.chapter then
@@ -228,7 +233,7 @@ function Game:StartGame(chapter)
   self.renderer:ClearPopups()
   local pepe = not chapter and MJ.Story.IsFinished(self.db.story)
   self.renderer.pepeFree = pepe
-  self.engine.rescue = pepe       -- he catches Murky at the end of the fall
+  self.engine.rescue = pepe       -- his save, his feathers, and the catch at the end of the fall
   self.engine:Start(chapter)
   self.renderer:ResetZones(chapter)
   if chapter then
