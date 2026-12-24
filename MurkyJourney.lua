@@ -43,6 +43,7 @@ local defaults = {
   guild = {},              -- guildmates' best games, by name (Core/Leaderboard.lua)
   friends = {},            -- friends' best games, by name
   -- guildName, installId are written by Social/Social.lua
+  -- betaCleared: the progress made on the betas was already deleted (Game:ClearBeta)
   -- High Scores: the HIGH_SCORES_MAX best games, best first
   -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
   scores = {},
@@ -95,30 +96,50 @@ local function Print(msg)
   end
 end
 
+-- Everyone starts from zero in the final version: the progress made on the betas is deleted,
+-- once. Nothing made since is ever deleted by a new version. wasBeta: saved by an old beta.
+function Game:ClearBeta(wasBeta)
+  local db, since = self.db, MJ.Leaderboard.FINAL_SINCE
+  if db.betaCleared then
+    return
+  end
+  db.betaCleared = true
+  wasBeta = wasBeta or tostring(db.scoresVersion):find("beta", 1, true)
+  db.scoresVersion = nil
+  for _, score in ipairs(db.scores) do
+    wasBeta = wasBeta or (score.date or 0) < since
+  end
+  for _, list in ipairs({ db.guild, db.friends }) do
+    for name, record in pairs(list) do
+      if type(record) ~= "table" or (record.date or 0) < since then
+        list[name] = nil
+      end
+    end
+  end
+  if wasBeta then
+    local had = #db.scores > 0 or db.story.done > 0
+    self:ResetRecord()
+    MJ.Story.Reset(db.story)
+    if had then
+      Print(L.BETA_CLEARED)
+    end
+  end
+end
+
 function Game:InitDB()
   if type(MurkyJourneyDB) ~= "table" then
     MurkyJourneyDB = {}
   end
-  -- dbVersion 1 called the whelps "birds"
-  local best = MurkyJourneyDB.best
-  if type(best) == "table" and best.birds ~= nil then
-    if best.whelps == nil then
-      best.whelps = best.birds
-    end
-    best.birds = nil
-  end
   CopyDefaults(MurkyJourneyDB, defaults)
-  -- dbVersion 2 only kept the record: it becomes the first High Score
   local db = MurkyJourneyDB
-  if (db.dbVersion or 0) < 3 and #db.scores == 0 and (db.best.score or 0) > 0 then
-    MJ.ScoreManager.AddHighScore(db.scores, db.best, db.best.date)
-  end
   -- up to dbVersion 4 every new player was saved with the Alliance skin, picked or not
   if db.dbVersion < 5 and db.skin == "alliance" then
     db.skin = nil
   end
+  local wasBeta = db.dbVersion < 5
   MurkyJourneyDB.dbVersion = defaults.dbVersion
   self.db = MurkyJourneyDB
+  self:ClearBeta(wasBeta)
   self:ApplySkin()
 end
 

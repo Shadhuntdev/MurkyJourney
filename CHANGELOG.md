@@ -7,6 +7,15 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-24
+
+### Changed
+- **Everyone starts from zero in the final version.** The scores, lists and story chapters made on the betas are deleted, once, the first time you log in with this version. Your options and flight times are kept. If you played a beta and then 1.0.0, what you did in 1.0.0 is deleted too. From now on, updates keep your progress.
+- Your guild and friends lists only take games played on the final version.
+
+### Fixed
+- In the main menu, your place in the guild and friends lists no longer covers the small Murky.
+
 ## [1.0.0] - 2026-12-24
 
 The first final version.
