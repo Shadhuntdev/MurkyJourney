@@ -50,9 +50,9 @@ Pega esto en el editor de descripción (cambia el editor a **Markdown** si lo of
 
 Perfect for queue times, flight paths, or waiting for the raid to fill.
 
-[![Watch the Murky's Journey trailer on YouTube](https://i.ytimg.com/vi/9HzsinN-ePQ/maxresdefault.jpg)](https://www.youtube.com/watch?v=9HzsinN-ePQ)
+<span><iframe src="https://www.youtube.com/embed/skIWrYEKGFA" width="560" height="314" allowfullscreen="allowfullscreen"></iframe></span>
 
-**[Watch the trailer on YouTube](https://www.youtube.com/watch?v=9HzsinN-ePQ)**
+**[Watch the trailer on YouTube](https://www.youtube.com/watch?v=skIWrYEKGFA)**
 
 ## How to play
 
