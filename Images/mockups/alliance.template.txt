@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MurkyJourney - %TITLE%</title>
+<style>
+body{margin:0;padding:20px;background:#14161c;color:#e9ecf4;font:15px/1.5 "Segoe UI",Arial,sans-serif}
+main{max-width:1500px;margin:auto} h1{font-size:22px;margin:0 0 4px} h2{font-size:18px;margin:34px 0 4px} p{margin:0 0 12px;color:#b3bacb;max-width:75ch}
+button{font:inherit;color:#e9ecf4;background:#252a36;border:1px solid #4b5468;border-radius:5px;padding:6px 12px;margin:0 6px 10px 0;cursor:pointer}
+button[aria-pressed=true]{background:#dbac42;border-color:#dbac42;color:#1a1405;font-weight:600} button:focus-visible{outline:3px solid #7fc4ff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px} .three{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+canvas{width:100%;display:block} figure{margin:0} figcaption{font-size:14px;color:#b3bacb;margin-top:6px} figcaption b{color:#e9ecf4}
+.sw{display:flex;margin:4px 0 10px;max-width:620px} .sw span{flex:1;height:34px;font-size:11px;padding:3px 5px;box-sizing:border-box}
+@media(max-width:760px){.two,.three{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>%TITLE%</h1>
+<p>%INTRO%</p>
+<div class="sw" id="sw"></div>
+<div id="tabs"></div>
+<div class="two"><figure><canvas id="a"></canvas><figcaption><b>Ahora</b></figcaption></figure><figure><canvas id="b"></canvas><figcaption><b>Propuesta</b></figcaption></figure></div>
+<!--lock--><h2>La skin Black Dragon Scale se gana rescatando a Pepe</h2>
+<p>Las pantallas de abajo ya usan la paleta nueva.</p>
+<div class="three">
+<figure><canvas id="l"></canvas><figcaption><b>1. Bloqueada.</b> El botón está apagado y al lado se ve a Pepe en su jaula, con lo que hay que hacer.</figcaption></figure>
+<figure><canvas id="e"></canvas><figcaption><b>2. Al rescatarlo.</b> El final de la historia anuncia el premio.</figcaption></figure>
+<figure><canvas id="u"></canvas><figcaption><b>3. Desbloqueada.</b> El botón se puede usar, y la jaula desaparece.</figcaption></figure>
+</div><!--/lock-->
+</main><script>
+const IMG=%IMG%,NEW=%NEW%,DATA=%DATA%,I={},N={},Z=1.6,FONT='"Friz Quadrata TT","Friz Quadrata","Palatino Linotype",Georgia,serif';
+const LY={BACKGROUND:0,BORDER:1,ARTWORK:2,OVERLAY:3,HIGHLIGHT:4};
+const rgb=(c,a=1)=>`rgba(${c[0]*255},${c[1]*255},${c[2]*255},${(c[3]??1)*a})`;
+const mc=document.createElement('canvas').getContext('2d');
+function lines(o){mc.font=`${o.fs}px ${FONT}`;const out=[];
+ for(const raw of o.t.split('\n')){let col=null;const seg=[];for(const part of raw.split(/(\|c[0-9a-fA-F]{8}|\|r)/)){if(/^\|c/.test(part))col='#'+part.slice(4);else if(part==='|r')col=null;else if(part)for(const w of part.split(/(?<= )/))seg.push([w,col])}
+  let cur=[],w=0;for(const s of seg){const ww=mc.measureText(s[0]).width;if(o.w>0&&w+mc.measureText(s[0].trimEnd()).width>o.w&&cur.length){out.push([cur,w]);cur=[];w=0}cur.push(s);w+=ww}out.push([cur,w])}
+ return out}
+function render(cv,name,alt){const L=DATA[name],by={};L.forEach(o=>by[o.id]=o);const root=L[0],rc={};
+ function rect(o){if(rc[o.id])return rc[o.id];if(o===root)return rc[o.id]=[0,0,o.w,o.h];let w=o.w,h=o.h;
+  if(o.t!==undefined){o.L=lines(o);if(!w)w=Math.max(0,...o.L.map(l=>l[1]));h=o.L.length*(o.fs*1.18+o.gap)-o.gap}
+  let l,r,cx,t,b,cy;for(const p of o.pt){if(p[0]==='ALL'){const q=rect(by[o.p]);[l,t,r,b]=q;continue}const q=by[p[1]]?rect(by[p[1]]):[0,0,root.w,root.h],rp=p[2];
+   const X=(/LEFT/.test(rp)?q[0]:/RIGHT/.test(rp)?q[2]:(q[0]+q[2])/2)+p[3],Y=(/TOP/.test(rp)?q[1]:/BOTTOM/.test(rp)?q[3]:(q[1]+q[3])/2)-p[4],k=p[0];
+   if(/LEFT/.test(k))l=X;else if(/RIGHT/.test(k))r=X;else cx=X;if(/TOP/.test(k))t=Y;else if(/BOTTOM/.test(k))b=Y;else cy=Y}
+  if(l===undefined)l=r!==undefined?(cx!==undefined&&!w?2*cx-r:r-w):(cx??0)-w/2;if(r===undefined)r=l+w;if(t===undefined)t=b!==undefined?b-h:(cy??0)-h/2;if(b===undefined)b=t+h;return rc[o.id]=[l,t,r,b]}
+ const M=26;cv.width=(root.w+M*2)*Z;cv.height=(root.h+M*2)*Z;const g=cv.getContext('2d');g.setTransform(Z,0,0,Z,M*Z,M*Z);
+ const alpha=o=>{let a=1;for(;o&&o!==undefined;o=by[o.p])a*=o.a;return a},clip=o=>{for(o=by[o.p];o;o=by[o.p])if(o.clip)return rect(o)};
+ const D=L.filter(o=>!o.hid&&(o.k==='Texture'||o.k==='FontString')).sort((x,y)=>by[x.p].lv-by[y.p].lv||x.p-y.p||LY[x.ly]-LY[y.ly]||x.sb-y.sb||(x.k==='FontString')-(y.k==='FontString')||x.id-y.id);
+ for(const o of D){const [l,t,r,b]=rect(o),w=r-l,h=b-t,a=alpha(o);if(a<=0||o.k==='FontString'&&!o.t)continue;g.save();const c=clip(o);if(c){g.beginPath();g.rect(c[0],c[1],c[2]-c[0],c[3]-c[1]);g.clip()}g.globalAlpha=a;if(o.add)g.globalCompositeOperation='lighter';
+  if(o.k==='FontString'){g.font=`${o.fs}px ${FONT}`;g.textBaseline='alphabetic';g.lineJoin='round';const H=o.fs*1.18+o.gap;o.L.forEach(([seg,lw],i)=>{let tr=seg.length?g.measureText(seg[seg.length-1][0]).width-g.measureText(seg[seg.length-1][0].trimEnd()).width:0;
+    let x=o.j==='LEFT'?l:o.j==='RIGHT'?r-lw:(l+r)/2-(lw-tr)/2;const y=t+i*H+o.fs*.95;for(const [s,col] of seg){if(o.fl){g.strokeStyle='#000';g.lineWidth=/THICK/.test(o.fl)?4:2;g.strokeText(s,x,y)}g.fillStyle=col||rgb(o.v||[1,1,1]);g.fillText(s,x,y);x+=g.measureText(s).width}})}
+  else if(w>0&&h>0){if(o.g){const q=g.createLinearGradient(0,b,0,t);q.addColorStop(0,rgb(o.g.slice(0,4)));q.addColorStop(1,rgb(o.g.slice(4)));g.fillStyle=q;g.fillRect(l,t,w,h)}
+   else if(o.c){const v=o.v||[1,1,1,1];g.fillStyle=rgb(o.c.map((k,i)=>k*v[i]));g.fillRect(l,t,w,h)}
+   else if(o.tex){let im=alt&&N[o.tex]||I[o.tex];if(!im){g.restore();continue}const v=o.v||[1,1,1,1];g.globalAlpha=a*v[3];
+    if(v[0]<.99||v[1]<.99||v[2]<.99){const q=document.createElement('canvas');q.width=im.width;q.height=im.height;const z=q.getContext('2d');z.drawImage(im,0,0);z.globalCompositeOperation='multiply';z.fillStyle=rgb(v.slice(0,3));z.fillRect(0,0,q.width,q.height);z.globalCompositeOperation='destination-in';z.drawImage(im,0,0);im=q}
+    let u=o.uv||[0,1,0,1];if(u.length===4)u=[u[0],u[2],u[0],u[3],u[1],u[2],u[1],u[3]];
+    // u: UL LL UR LR -> se invierte el paso (destino -> textura)
+    const ax=(u[4]-u[0])/w,ay=(u[5]-u[1])/w,bx=(u[2]-u[0])/h,by_=(u[3]-u[1])/h,det=ax*by_-bx*ay;g.beginPath();g.rect(l,t,w,h);g.clip();
+    const ia=by_/det,ib=-ay/det,ic=-bx/det,id=ax/det;g.transform(ia,ib,ic,id,l-(ia*u[0]+ic*u[1]),t-(ib*u[0]+id*u[1]));
+    if(o.rep){for(let i=0;i<Math.max(u[4],1);i++)for(let j=0;j<Math.max(u[3],1);j++)g.drawImage(im,i,j,1.005,1.005)}else g.drawImage(im,0,0,1,1)}}
+  g.restore()}}
+const $=i=>document.getElementById(i),TABS=[['menu','Menú principal'],['play','Jugando'],['scores','Mejores puntuaciones']];
+function pick(k){document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));render($('a'),k+'0',false);render($('b'),k+'1',true)}
+$('tabs').innerHTML=TABS.map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('');document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>pick(b.dataset.k));
+$('sw').innerHTML='%TONES%'.split(' ').map(c=>`<span style="background:#${c};color:${/^(cc|ef|ec|b)/.test(c)?'#111':'#fff'}">#${c}</span>`).join('');
+const get=(S,T)=>Object.entries(S).map(([n,u])=>new Promise(r=>{const i=new Image;i.onload=r;i.src=u;T[n]=i}));
+Promise.all([...get(IMG,I),...get(NEW,N)]).then(()=>{pick('menu');for(const [i,k] of [['l','locked'],['e','ending'],['u','unlocked']])if($(i))render($(i),k,true);document.title+=' '});
+</script></body></html>

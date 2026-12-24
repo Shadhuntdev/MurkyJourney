@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MurkyJourney - Animación de salto</title>
+<style>
+body{margin:0;padding:20px;background:#0f1626;color:#e6ecfa;font:15px/1.5 "Segoe UI",Arial,sans-serif}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:26px 0 8px} p{margin:0 0 14px;color:#aebbd6;max-width:72ch}
+button{font:inherit;color:#e6ecfa;background:#22304f;border:1px solid #4a6090;border-radius:5px;padding:6px 12px;margin:0 4px 6px 0;cursor:pointer}
+button[aria-pressed=true]{background:#c79a3a;border-color:#c79a3a;color:#1a1405;font-weight:600} button:focus-visible{outline:3px solid #7fc4ff}
+.bar{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin-bottom:8px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px} .strip{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:6px}
+canvas{width:100%;display:block;border-radius:5px} #field{max-width:580px;border:2px solid #c79a3a}
+figure{margin:0} figcaption{font-size:13px;color:#aebbd6;margin-top:4px} figcaption b{color:#e6ecfa;font-size:15px}
+</style></head><body>
+<h1>Animación de salto al tocar un objetivo</h1>
+<p>Es la misma partida en los tres cuadros, grabada con el motor real del juego. Solo cambia cómo se dibuja Murky: la altura y el recorrido del salto son los de siempre.</p>
+<div class="bar"><span><button data-k="speed" data-v="1">Normal</button><button data-k="speed" data-v="0.3">Lenta</button></span>
+<span><button data-k="pepe" data-v="0">Sin Pepe</button><button data-k="pepe" data-v="1">Con Pepe</button></span></div>
+<div class="three">
+<figure><canvas id="c0" width="480" height="560"></canvas><figcaption><b>Ahora</b></figcaption></figure>
+<figure><canvas id="c1" width="480" height="560"></canvas><figcaption><b>A · Resorte</b><br>Se encoge, sale estirado y se inclina hacia donde va</figcaption></figure>
+<figure><canvas id="c2" width="480" height="560"></canvas><figcaption><b>B · Voltereta</b><br>Se encoge, sale estirado y da una vuelta en el aire</figcaption></figure>
+</div>
+<h2>Un salto, cuadro a cuadro</h2><div id="strips"></div>
+<h2>A tamaño real en el juego</h2>
+<div class="bar"><span><button data-k="v" data-v="0">Ahora</button><button data-k="v" data-v="1">A · Resorte</button><button data-k="v" data-v="2">B · Voltereta</button></span></div>
+<canvas id="field" width="580" height="628"></canvas>
+<script>
+const SRC=%IMG%,F=%FRAMES%,HITS=%HITS%,I={},W=580,H=628,PAD=.72,S={speed:1,pepe:0,v:1};
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ease=q=>q*q*(3-2*q);
+function spr(g,im,x,y,w,h=w,o={}){g.save();g.translate(x,H-y);g.scale(o.flip?-1:1,1);g.rotate((o.rot||0)*Math.PI/180);g.globalAlpha=o.a??1;g.globalCompositeOperation=o.add?'lighter':'source-over';g.drawImage(im,-w/2,-h/2,w,h);g.restore()}
+const SQ=.08,LEAP=.24,SPIN=.72;
+// v: 0 ahora, 1 resorte, 2 voltereta. Todo sale del tiempo t (s) de la partida grabada.
+function murky(g,v,t,f,cam){const [x,y0,vx,vy,,face,anim]=f,y=y0-cam+3,flip=face<0;let h=null;for(const q of HITS)if(q[0]/60<=t)h=q;
+ const s=h?t-h[0]/60:9;let im,rot=0,sy=1,pad=false,hop=0;
+ const now=()=>anim==='run'?I['murky_run'+(Math.floor(t*8)%4+1)]:anim==='idle'?I['murky_idle'+(Math.floor(t/.7)%2+1)]:I['murky_'+anim];
+ if(v===0||anim==='idle'||!h)im=now();
+ else{const lean=clamp(Math.abs(vx)/347)*(vy>0?16:-10);
+  if(s<SQ){im=I.crouch;pad=true;sy=1-.24*Math.sin(s/SQ*Math.PI/2)}
+  else if(s<LEAP){const q=s-SQ;im=I.leap;pad=true;sy=1+.24*Math.exp(-q*9)*Math.cos(q*16);rot=lean}
+  else if(v===2&&s<SPIN&&vy>-160){const q=(s-LEAP)/(SPIN-LEAP);im=q>.94?I.murky_apex:I.tuck;pad=q<=.94;rot=lean*(1-q)+360*ease(q);hop=9*Math.sin(q*Math.PI)}
+  else{im=vy>160?(v===1&&s<.42?I.leap:I.murky_rise):vy<-160?I.murky_fall:I.murky_apex;pad=im===I.leap;rot=lean*clamp(Math.abs(vy)/200)}}
+ const z=pad?39/PAD:39;
+ if(v&&s<.3){const q=s/.3;for(const d of[-1,1])spr(g,I.puff,h[1]+d*(7+15*q),h[2]-cam-3-5*q,7+6*q,7+6*q,{a:.85*(1-q)})}
+ spr(g,im,x,y-(s<SQ&&v?19.5*(1-sy):0),z*(2-sy),z*sy,{rot,flip});
+ if(S.pepe)spr(g,I.pepe,x,y+39*.5+hop+(v&&s<SQ?-39*(1-sy)-6:0),18,18,{flip})}
+function world(g,t,v){const i=Math.min(F.length-1,Math.floor(t*60)),f=F[i],cam=f[4];
+ g.drawImage(I.elwynn_sky,20,0,472,512,0,0,W,H);const far=106.5-cam*.3,gr=72.5-cam;if(far>-145)spr(g,I.elwynn_far,W/2,far,W,145);if(gr>-145)spr(g,I.elwynn_ground,W/2,gr,W,145);
+ for(const [x,y,k] of f[7])spr(g,I.target,x,y-cam,23*k);
+ for(const h of HITS){const p=(t-h[0]/60)/.35;if(p<0||p>1)continue;const y=h[2]-cam;
+  if(v&&p<.23){spr(g,I.target,h[1],y-3,23*1.25,23*.62)}                   // el objetivo se hunde bajo su peso
+  else spr(g,I.target,h[1],y+10*p,23*(1+.45*p),undefined,{a:1-p});
+  spr(g,I.target_ring,h[1],y,23*(.9+1.7*p),undefined,{a:1-p,add:true});g.save();g.globalAlpha=1-p*p;g.font='bold 15px Segoe UI';g.textAlign='center';g.lineWidth=3;g.strokeStyle='#000';g.fillStyle='#ffeb8c';g.strokeText('+'+h[3],h[1],H-y-26-16*p);g.fillText('+'+h[3],h[1],H-y-26-16*p);g.restore()}
+ murky(g,v,t,f,cam);return f}
+const DUR=(HITS[HITS.length-1][0]-4)/60;let t=0,last=0,cx=W/2,cy=H/2;
+function close(id,v){const c=document.getElementById(id),g=c.getContext('2d'),z=2;g.setTransform(z,0,0,z,240-z*cx,280-z*cy);world(g,t,v)}
+function tick(n){t+=Math.min(.05,(n-last)/1000)*S.speed;last=n;if(t>DUR)t=0;const f=F[Math.floor(t*60)];
+ cx=clamp(f[0],120,W-120);const fy=H-(f[1]-f[4]);cy=t<.05?clamp(fy,140,H-140):cy+(clamp(fy,140,H-140)-cy)*.12;
+ for(let v=0;v<3;v++)close('c'+v,v);const g=document.getElementById('field').getContext('2d');world(g,t,S.v);requestAnimationFrame(tick)}
+// el salto con mas recorrido lateral, para los cuadros
+function strips(){let b=4,bd=0;for(let i=3;i<HITS.length-1;i++){const d=HITS[i+1][1]-HITS[i][1];if(d>bd&&HITS[i+1][0]-HITS[i][0]>70){bd=d;b=i}}
+ const T0=HITS[b][0]/60,K=[.04,.13,.33,.48,.66,1.0],root=document.getElementById('strips');root.innerHTML='';
+ ['Ahora','A · Resorte','B · Voltereta'].forEach((name,v)=>{const p=document.createElement('figcaption');p.innerHTML='<b>'+name+'</b>';const d=document.createElement('div');d.className='strip';
+  for(const k of K){const c=document.createElement('canvas');c.width=240;c.height=220;const g=c.getContext('2d'),f=F[Math.floor((T0+k)*60)],z=3;g.setTransform(z,0,0,z,120-z*f[0],115-z*(H-(f[1]-f[4])));world(g,T0+k,v);
+   const w=document.createElement('figure'),l=document.createElement('figcaption');l.textContent=k.toFixed(2).replace('.',',')+' s';w.append(c,l);d.append(w)}
+  root.append(p,d)})}
+function sync(){document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.k])===b.dataset.v))}
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{S[b.dataset.k]=+b.dataset.v;sync();strips()});
+Promise.all(Object.entries(SRC).map(([n,u])=>new Promise(r=>{const i=new Image();i.onload=r;i.src=u;I[n]=i}))).then(()=>{sync();strips();requestAnimationFrame(n=>{last=n;tick(n)})});
+</script></body></html>

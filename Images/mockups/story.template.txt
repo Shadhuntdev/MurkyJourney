@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MurkyJourney — Propuesta: modo historia y guarida de Onyxia</title>
+<style>
+/*BASE_CSS*/
+  /* ===== campo a tamano real: 580x628, como en Core/Config.lua ===== */
+  :root{--silver:#cfd8e6;--bronze:#d08a4e}
+  .win{width:884px}
+  .ribbon .txt{white-space:nowrap}
+  .skin-dragon .win::after{box-shadow:none}
+  .hud{width:580px}
+  .field{width:580px;background:#111;box-sizing:content-box}
+  .field *{box-sizing:border-box}
+  .pill{font-size:11px;padding:0 6px;gap:5px;white-space:nowrap}.pill b{font-size:14px}
+  .s{position:absolute;transform:translate(-50%,-50%);background-size:100% 100%;background-repeat:no-repeat}
+  .flip{transform:translate(-50%,-50%) scaleX(-1)}
+  .sky{position:absolute;inset:0;background-size:628px 628px;background-position:center}
+  .strip{position:absolute;left:0;width:580px;height:145px;background-size:100% 100%}
+  .zone{position:absolute;left:0;right:0;top:6px;text-align:center;color:#ffdb73;font-size:30px;opacity:.85;
+        text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000;white-space:nowrap}
+  .outl{text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000}
+  .field .gbtn{min-width:0;height:36px;font-size:16px;width:240px}
+  .field .gbtn.big{height:42px;font-size:19px}
+  .field .card{left:12px;right:12px;top:26px;bottom:12px}
+  .field .card .ribbon .txt{font-size:20px}
+  .skin-classic .field .card .ribbon .txt{font-size:20px!important}
+  .center{position:absolute;left:0;right:0;text-align:center}
+  .abs{position:absolute}
+  .gold{color:var(--gold)} .soft{color:#e6f0ff} .mut{color:var(--muted)}
+  body{overflow-x:hidden}
+  /* panel angosto: sin barra lateral (como plegada en el juego), para que el campo se vea grande */
+  .narrow .side{display:none}.narrow .win{width:636px}
+  .narrow .stage{padding:0 8px}.narrow .stage,.narrow .switch{margin-top:8px}
+  .narrow .switch{gap:5px;padding:0 10px}.narrow .switch button{padding:5px 8px;font-size:12px}
+  .narrow header.doc p{display:none}
+  /* menu */
+  .modes{position:absolute;left:30px;right:30px;top:294px;display:flex;gap:14px}
+  .mode{flex:1;text-align:center}
+  .mode .gbtn{width:100%}
+  .mode small{display:block;margin-top:5px;font-size:12px;color:var(--gold)}
+  .stackb{position:absolute;left:170px;top:382px;display:flex;flex-direction:column;gap:9px}
+  .stackb .gbtn{height:34px}
+  .testb{position:absolute;left:10px;top:10px;width:130px!important;height:24px!important;font-size:11px!important}
+  /* vinetas */
+  .panel{position:absolute;overflow:hidden;border:3px solid var(--navy);border-radius:10px;box-shadow:0 0 0 2px var(--bevel)}
+  .skin-classic .panel,.skin-dragon .panel{border-radius:2px}
+  .panel p{position:absolute;left:0;right:0;bottom:0;margin:0;padding:8px 14px;background:rgba(6,12,26,.82);color:#fff1c9;font-size:14px;line-height:1.35;text-align:center}
+  /* mapa */
+  .node{position:absolute;width:140px;text-align:center;font-size:12px;color:#e6f0ff;transform:translateX(-50%)}
+  .node i{display:block;height:72px;border:3px solid var(--navy);border-radius:9px;background-size:cover;background-position:center 62%;box-shadow:0 0 0 2px var(--rowNeutral);margin-bottom:5px;position:relative}
+  .skin-classic .node i,.skin-dragon .node i{border-radius:2px}
+  .node.done i{box-shadow:0 0 0 2px var(--gold)}
+  .node.now i{box-shadow:0 0 0 3px #3fd3bd,0 0 16px 3px rgba(63,211,189,.75)}
+  .node.lock i{filter:grayscale(.85) brightness(.45)}
+  .node.lock{color:var(--muted)}
+  .node b{position:absolute;left:-7px;top:-7px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--rowNeutral);border:2px solid var(--navy);color:#fff;font-size:12px;z-index:2}
+  .node.done b{background:var(--gold);color:#12213d}.node.now b{background:#3fd3bd;color:#12213d}
+  .node .ft{position:absolute;right:-6px;top:-8px;width:27px;height:27px;background:var(--i-feather) center/contain no-repeat;z-index:2}
+  .node.boss{width:270px}.node.boss i{height:104px;background-size:290px;background-position:center 66%}
+  .path{position:absolute;left:0;top:0;width:100%;height:100%}
+  /* textos de capitulos */
+  .doc{max-width:1100px;margin:0 auto 30px;padding:0 20px;color:#c3cde0;font-size:14.5px;line-height:1.6}
+  .doc h2{color:#fff;font-size:20px;margin:34px 0 8px;border-bottom:1px solid #3d4860;padding-bottom:6px}
+  .doc h3{color:#e8eefb;font-size:16px;margin:18px 0 6px}
+  .doc ul,.doc ol{margin:6px 0;padding-left:22px}.doc li{margin:4px 0}
+  .doc table{width:100%;margin:8px 0;border-spacing:0;border-collapse:collapse}
+  .doc th,.doc td{background:none!important;color:#c3cde0;border-bottom:1px solid #333e54;padding:7px 10px;text-align:left;vertical-align:top;font-size:14px;border-radius:0!important;box-shadow:none!important;text-transform:none;letter-spacing:0}
+  .doc th{color:#ffd23f;font-size:13px}
+  .doc code{background:#232a38;padding:1px 5px;border-radius:4px;font-size:13px}
+  .doc a{color:#7cc3f5}
+  .tablewrap{overflow-x:auto}
+  .sprites{display:flex;gap:14px;flex-wrap:wrap}
+  .sprites figure{margin:0;background:#232a38;border:1px solid #3d4860;border-radius:10px;padding:12px;width:200px;text-align:center}
+  .sprites figcaption{font-size:13px;color:#aab6cc;margin-top:6px;line-height:1.4}
+  .sprites img{height:130px;max-width:100%}
+  .cap{max-width:1100px;margin:0 auto;padding:0 20px;color:#dfe7f5;font-size:15px;min-height:46px;line-height:1.5}
+  .durotar{display:none} html.horde .durotar{display:block} html.horde .elwynn{display:none}
+  span.durotar{display:none} html.horde span.durotar{display:inline}
+</style>
+</head>
+<body class="skin-alliance">
+<header class="doc"><h1>Modo historia: Murky al rescate de Pepe</h1>
+<p>Propuesta para revisar, nada de esto está en el addon todavía. Fondos, Murky, dragoncitos y objetivos son los sprites reales. Pepe, la pluma, la jaula y la guarida son prototipos dibujados con el mismo generador del juego.</p></header>
+
+<div class="switch views" id="views"></div>
+<div class="switch skins"><span style="align-self:center;color:#aab6cc;font-size:14px">Skin:</span>
+  <button data-s="skin-alliance" class="on">Azul Alianza</button><button data-s="skin-horde">Rojo Horda</button><button data-s="skin-violet">Violeta Arcano</button><button data-s="skin-dragon">Black Dragon Scale</button><button data-s="skin-classic">Classic</button></div>
+<div class="switch fac"><span style="align-self:center;color:#aab6cc;font-size:14px">Facción:</span><button data-f="" class="on">Alianza</button><button data-f="horde">Horda</button></div>
+<p class="cap" id="cap" style="margin-top:14px"></p>
+<div class="stage"><div class="scaler" id="scaler"><div class="game"><div class="win">
+  <div class="ribbon"><div class="tail l"></div><div class="body"><span class="txt">Murky's Journey</span></div><div class="tail r"></div></div>
+  <div class="inner">
+    <div class="hbtns"><div class="rbtn">↻</div><div class="rbtn">»</div><div class="rbtn red">✕</div></div>
+    <div class="hud" id="hud"></div>
+    <div class="field" id="field"></div>
+    <div class="side">
+      <div class="plaque"><small>Tu récord · Arcade</small><div class="big">48.2K</div><div class="sub">Tanaris · 512 m</div></div>
+      <div class="seg"><div>Yo</div><div class="on">Hermandad</div><div>Amigos</div></div>
+      <div class="srow"><span class="rk g1">1</span><span class="nm" style="color:#FF7C0A">Ramaseca</span><span class="sc">71.3K</span></div>
+      <div class="srow"><span class="rk g2">2</span><span class="nm" style="color:#3FC7EB">Glubglub</span><span class="sc">63.9K</span></div>
+      <div class="srow"><span class="rk g3">3</span><span class="nm" style="color:#F48CBA">Lumentia</span><span class="sc">55.1K</span></div>
+      <div class="srow me"><span class="rk">4</span><span class="nm" style="color:#AAD372">Tú</span><span class="sc">48.2K</span></div>
+      <div class="sideFoot">La barra lateral no cambia: las clasificaciones son solo de Arcade.</div>
+    </div>
+  </div>
+</div></div></div></div>
+
+<div class="doc">
+<h2>Personajes y objetos nuevos</h2>
+<div class="sprites">
+  <figure><img src="@pepe" alt="Pepe"><figcaption><b>Pepe</b><br>Naranja rojizo, cara crema, copete y pico azul, como en el juego</figcaption></figure>
+  <figure><img src="@pepe_happy" alt="Pepe feliz"><figcaption><b>Pepe libre</b><br>Para el final</figcaption></figure>
+  <figure><img src="@feather" alt="Pluma"><figcaption><b>Pluma de Pepe</b><br>La meta de los capítulos 1 a 9</figcaption></figure>
+  <figure><img src="@pepe_cage" alt="Jaula"><figcaption><b>Jaula</b><br>La meta del capítulo 10</figcaption></figure>
+</div>
+
+<h2>Textos de los capítulos</h2>
+<div class="tablewrap"><table id="texts"><thead><tr><th>#</th><th>Zona</th><th>Texto al empezar</th></tr></thead><tbody></tbody></table></div>
+
+<h2>Reglas</h2>
+<div class="tablewrap"><table>
+<tr><th></th><th>Arcade</th><th>Historia</th></tr>
+<tr><td>Objetivo</td><td>Subir sin fin, máximo puntaje (igual que hoy)</td><td>Llegar a la meta de cada zona y rescatar a Pepe</td></tr>
+<tr><td>Zonas</td><td>Ruta de tu facción; <b>la guarida es ahora la décima y última</b>, desde el objetivo 450</td><td>Las mismas 10, una por capítulo, cada una con su suelo</td></tr>
+<tr><td>Fin</td><td>Al caer</td><td>Al tocar la meta, en el objetivo 50 del camino</td></tr>
+<tr><td>Si te caes</td><td>Termina la partida</td><td>Repites solo ese capítulo</td></tr>
+<tr><td>Dificultad</td><td>Sube con la altura (igual que hoy)</td><td>La misma curva repartida: el capítulo 10 empieza en la dificultad máxima</td></tr>
+<tr><td>Puntos y dragoncitos</td><td>Igual que hoy</td><td>Funcionan igual; se guarda tu mejor puntaje de cada capítulo</td></tr>
+<tr><td>Récord, hermandad y amigos</td><td>Sí</td><td>No: así la clasificación compara siempre lo mismo</td></tr>
+<tr><td>Guardado</td><td>Partida en pausa hasta /reload, como hoy</td><td>El avance se guarda al completar cada capítulo, para toda la cuenta</td></tr>
+</table></div>
+
+<h2>Plan de implementación</h2>
+<ol>
+<li><b>Guarida de Onyxia, en Arcade.</b> Pasar el arte a <code>scripts/zones.py</code>, añadir <code>onyxia</code> al final de las dos rutas en <code>Core/Config.lua</code>, y a <code>UI/Zones.lua</code> y <code>Locales.lua</code>. Se puede probar y publicar sola.</li>
+<li><b>Motor.</b> <code>Engine:Start</code> recibe el capítulo. El camino termina en una meta (<code>PlatformManager</code>), la dificultad parte de la del capítulo y tocar la meta emite el evento <code>chapter</code>. Todo sigue en Lua puro, sin API de WoW.</li>
+<li><b>Dibujo.</b> <code>GameRenderer</code> muestra la zona del capítulo con su suelo, y la meta como pluma o jaula. Las texturas nuevas se crean una sola vez al construir la ventana.</li>
+<li><b>Pantallas.</b> Dos botones de modo en el menú y una pantalla nueva, <code>UI/Story.lua</code>: introducción, mapa, tarjetas de capítulo y final, con las cinco skins.</li>
+<li><b>Guardado.</b> <code>db.story</code>: capítulo alcanzado y mejores puntajes. En modo de pruebas todos los capítulos están abiertos, duran 10 objetivos y no se guarda nada.</li>
+<li><b>Pruebas y documentación.</b> Meta siempre alcanzable en los 10 capítulos, la historia no toca récords ni se comparte, desbloqueo y guardado, sin objetos nuevos al jugar. README, CHANGELOG y la lista de <code>COMPATIBILITY.md</code>.</li>
+</ol>
+<h3>Un detalle a tener en cuenta</h3>
+<p>Las versiones ya publicadas rechazan récords de zonas que no conocen. Si alguien hace su récord en la guarida, los compañeros con la 0.4.4 o anterior no recibirán ese récord hasta que actualicen. No rompe nada.</p>
+
+<h2>Referencias</h2>
+<ul>
+<li><a href="https://warcraft.wiki.gg/wiki/Pepe">Pepe</a>: pájaro pequeño de la ciudadela de Draenor que se posa en la cabeza de los jugadores. De ahí salen el inicio y el final de la historia. No es una mascota de duelo: se invoca con un juguete.</li>
+<li><a href="https://warcraft.wiki.gg/wiki/Onyxia%27s_Lair">Guarida de Onyxia</a>: cueva bajo el Marjal Revolcafango, con la entrada tallada como las fauces de la dragona, suelo agrietado que brilla por debajo, paredes que derraman lava y huevos de crías.</li>
+<li><a href="https://warcraft.wiki.gg/wiki/Onyxia_(Classic)">Onyxia (Classic)</a>: los túneles llenos de huevos a los dos lados de la sala.</li>
+</ul>
+</div>
+
+<script>
+const Z={elwynn:['Bosque de Elwynn','Una pluma naranja flota sobre los robles. ¡Es de Pepe! El rastro empieza aquí.'],
+durotar:['Durotar','Una pluma naranja gira en el viento rojo. ¡Es de Pepe! El rastro empieza aquí.'],
+westfall:['Páramos de Poniente','Los espantapájaros juran que no vieron ningún pájaro. Muy sospechoso.'],
+barrens:['Los Baldíos','Aquí todo el mundo pregunta a gritos dónde está alguien. Murky pregunta por Pepe.'],
+duskwood:['Bosque del Ocaso','Está oscuro y algo aúlla. Murky no tiene miedo. Bueno, un poquito.'],
+thousandneedles:['Las Mil Agujas','Mil agujas de piedra y una sola pluma. Murky va a mirar en todas.'],
+stranglethorn:['Vega de Tuercespina','Los murlocs de la costa vieron pasar un dragoncito con sombrero naranja. ¡Eso no es un sombrero!'],
+tanaris:['Tanaris','Un goblin vende mapas a la guarida del dragón. El mapa es un dibujo de un dragón.'],
+ungoro:["Cráter de Un'Goro",'Huevos gigantes por todas partes. Ninguno es de Pepe. Murky los revisó todos.'],
+burningsteppes:['Las Estepas Ardientes','Los dragones negros vuelven a casa por aquí. Uno de ellos va cantando.'],
+winterspring:['Cuna del Invierno','La ventisca borra las huellas. Por suerte, Pepe no deja huellas: deja plumas.'],
+plaguelands:['Tierras de la Peste del Este','El rastro gira de golpe hacia el sur, al Marjal Revolcafango. Huele a azufre.'],
+onyxia:['Guarida de Onyxia','El túnel tiene forma de boca. Muy arriba cuelga una jaula dorada, y alguien canta dentro.']};
+const tail=['stranglethorn','tanaris','ungoro','burningsteppes','winterspring','plaguelands','onyxia'];
+const ROUTE={a:['elwynn','westfall','duskwood',...tail],h:['durotar','barrens','thousandneedles',...tail]};
+const horde=()=>document.documentElement.classList.contains('horde'), route=()=>horde()?ROUTE.h:ROUTE.a;
+
+const s=(i,x,y,w,o='',c='')=>`<div class="s ${c}" style="left:${x}px;top:${y}px;width:${w}px;height:${w}px;background-image:var(--i-${i});${o}"></div>`;
+const glow=(x,y,w,a=.35,f='')=>s('glow',x,y,w,`opacity:${a};mix-blend-mode:screen;${f}`);
+const tg=(...p)=>p.map(([x,y])=>glow(x,y,44)+s('target',x,y,23)).join('');
+const sky=z=>`<div class="sky" style="background-image:var(--i-sky_${z})"></div>`;
+const land=z=>`<div class="strip" style="bottom:34px;background-image:var(--i-far_${z})"></div><div class="strip" style="bottom:0;background-image:var(--i-ground_${z})"></div>`;
+const zone=t=>`<div class="zone">${t}</div>`, dim='<div class="dim"></div>';
+const btn=(t,c='',st='')=>`<div class="gbtn ${c}" style="${st}">${t}</div>`;
+const ribbon=t=>`<div class="ribbon"><div class="tail l"></div><div class="body"><span class="txt">${t}</span></div><div class="tail r"></div></div>`;
+const hud=(...p)=>p.map(([a,b,g])=>`<div class="pill ${g?'gold':''}">${a} <b>${b}</b></div>`).join('');
+const idle=hud(['Puntos','0'],['Altura','0 m'],['Objetivos','0'],['Dragoncitos','0'],['Récord','48.2K',1]);
+const shud=(p,h,t,d,c)=>hud(['Puntos',p],['Altura',h],['Objetivos',t+'/50'],['Dragoncitos',d],['Capítulo',c+'/10',1]);
+const murkyPepe=(x,y,w,m='murky_idle1',p='pepe',c='')=>s(p,x-w*.02,y-w*.5,w*.46,'',c)+s(m,x,y,w,'',c);
+
+function map(){
+  const r=route(), now=6, xs=[98,278,458], ys=[412,294,176], pos=[];
+  for(let i=0;i<9;i++){const row=Math.floor(i/3),k=i%3;pos.push([xs[row%2?2-k:k],ys[row]]);}
+  pos.push([278,42]);
+  const seg=(a,b,c,d)=>`M${a} ${b}L${c} ${d}`, line=pos.slice(0,8).map(([x,y],i)=>{const [u,v]=pos[i+1],k=u>x?1:-1;
+    return v==y?seg(x+76*k,y+38,u-76*k,y+38):seg(x,y-6,u,v+94);}).join('')+`M458 170L458 94L418 94`;
+  let h=sky('elwynn')+dim+`<div class="card">${ribbon('Al rescate de Pepe')}<svg class="path"><path d="${line}" fill="none" stroke="#ffd23f" stroke-opacity=".55" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round"/></svg>`;
+  r.forEach((z,i)=>{const n=i+1,st=n<now?'done':n==now?'now':'lock',[x,y]=pos[i];
+    h+=`<div class="node ${st} ${n==10?'boss':''}" style="left:${x}px;top:${y}px"><b>${n}</b>${n<now?'<div class="ft"></div>':''}<i style="background-image:var(--i-t_${z})"></i>${Z[z][0]}</div>`;});
+  return h+`<div class="abs" style="left:28px;right:28px;bottom:14px;display:flex;gap:14px">${btn('Jugar capítulo 6','','flex:1.3')}${btn('Volver','blue','flex:1')}</div></div>`;
+}
+const first=()=>route()[0];
+const V=[
+['Menú principal','Arcade e Historia reemplazan a “Nueva partida”. Debajo de cada uno, tu avance o tu récord. “Continuar partida” retoma la que esté en pausa, sea del modo que sea.',()=>idle,()=>
+  sky(first())+land(first())+dim+btn('Modo de pruebas: No','blue testb')+s('murky_title',290,96,150)+
+  `<div class="center soft" style="top:184px;font-size:14px;line-height:1.5">Haz <span class="gold">click</span> para el primer salto y mueve el <span class="gold">ratón</span> para guiar a Murky.<br>Toca los <span class="gold">objetivos</span> para rebotar: cada uno vale más.<br>Atrapa un <span style="color:#ff9a5a">dragoncito</span> para duplicar la puntuación.<br>¡No te caigas!</div>
+  <div class="modes"><div class="mode">${btn('Historia','big')}<small>Capítulo 6 de 10</small></div><div class="mode">${btn('Arcade','big')}<small>Récord: 48.2K (512 m)</small></div></div>
+  <div class="stackb">${btn('Continuar partida','blue off')}${btn('Mejores puntuaciones','blue')}${btn('Compartir puntaje','blue')}${btn('Opciones','blue')}</div>
+  <div class="center gold" style="top:566px;font-size:12px">Hermandad #4 de 9 &nbsp;&nbsp;&nbsp; Amigos #2 de 5</div>`],
+['Introducción','Sale la primera vez que entras a Historia (y se puede volver a ver desde el mapa). Pepe siempre va en la cabeza de alguien, igual que en WoW; esta vez eligió la cabeza equivocada.',()=>idle,()=>
+  sky(first())+dim+
+  `<div class="panel" style="left:16px;top:16px;width:270px;height:256px"><div class="abs" style="left:-155px;top:-372px;width:580px;height:628px">${sky(first())}${land(first())}${glow(290,520,220,.35)}${murkyPepe(290,528,104)}</div><p>Pepe siempre duerme la siesta en la cabeza de Murky.</p></div>
+   <div class="panel" style="left:294px;top:16px;width:270px;height:256px"><div class="abs" style="left:-150px;top:-60px;width:580px;height:628px">${sky(first())}${s('pepe',304,122,54,'')}${s('whelp',280,172,120)}</div><p>Hoy se equivocó de cabeza. Y el dragoncito se fue volando a casa.</p></div>
+   <div class="panel" style="left:16px;top:282px;width:548px;height:286px"><div class="abs" style="left:-16px;top:-268px;width:580px;height:628px">${sky('onyxia')}${s('pepe_cage',120,390,96)}</div><p>A casa de mamá. Y mamá es <span class="gold">Onyxia</span>. ¡Mrglglgl! ¡Aguanta, Pepe!</p></div>`+
+  `<div class="abs" style="left:170px;bottom:12px">${btn('¡Al rescate!')}</div>`],
+['Mapa','El camino sube como el juego: capítulo 1 abajo, Onyxia arriba. Las plumas marcan lo completado y puedes repetir cualquier capítulo abierto. Los tres primeros cambian con la facción (prueba el botón de arriba).',()=>idle,map],
+['Empieza un capítulo','Una frase corta y a jugar: la tarjeta se va con el primer click, el mismo que hace saltar a Murky.',()=>shud('0','0 m',0,0,1),()=>{const z=first();return sky(z)+land(z)+tg([220,470],[380,400],[300,320])+s('murky_idle1',290,566,39)+zone(Z[z][0])+
+  `<div class="abs" style="left:70px;right:70px;top:70px;height:170px"><div class="card" style="left:0;right:0;top:0;bottom:0">${ribbon('Capítulo 1')}<div class="center soft" style="top:44px;padding:0 24px;font-size:16px;line-height:1.5">${Z[z][1]}</div><div class="center gold" style="bottom:16px;font-size:13px">Sube hasta la pluma: 50 objetivos</div></div></div><div class="center gold outl" style="top:352px;font-size:15px">¡Haz click para saltar!</div>`}],
+['Subiendo','Se juega exactamente igual que hoy. Cambian dos casillas de arriba: “Objetivos” dice cuánto falta y “Récord” pasa a ser el capítulo. Al final del camino brilla la pluma de Pepe.',()=>shud('11.8K','131 m',47,2,6),()=>
+  sky('ungoro')+tg([210,520],[330,436],[180,352],[372,262],[250,176])+glow(400,92,120,.7,'filter:sepia(1) saturate(4)')+s('feather',400,92,34)+s('murky_rise',262,398,39)+s('whelp',500,320,40,'','flip')+`<div class="center outl" style="left:170px;right:auto;width:120px;top:474px;color:#ffeb8c;font-size:15px">+470</div>`+zone(Z.ungoro[0])],
+['Pluma encontrada','Al tocar la pluma se guarda el avance y se abre el siguiente capítulo.',()=>shud('12.3K','136 m',50,2,6),()=>
+  sky('ungoro')+dim+`<div class="center" style="top:44px;font-size:36px;color:var(--gold);text-shadow:0 3px 0 #000">¡Una pluma de Pepe!</div>`+glow(290,190,260,.55,'filter:sepia(1) saturate(4)')+s('murky_apex',270,206,120)+s('feather',342,150,60)+
+  `<div class="center soft" style="top:290px;font-size:16px;line-height:1.7">Capítulo 6 completado<br>Puntos: <span class="gold">12.3K</span> &nbsp;·&nbsp; Dragoncitos: 2<br><span class="mut" style="font-size:13px">Tu mejor puntaje en ${Z.ungoro[0]}</span></div>
+  <div class="center" style="top:400px"><div style="display:inline-flex;gap:9px">${[...Array(9)].map((_,i)=>`<span style="width:30px;height:30px;background:var(--i-feather) center/contain no-repeat;${i<6?'':'filter:grayscale(1) brightness(.35);opacity:.7'}"></span>`).join('')}</div></div>
+  <div class="abs" style="left:170px;top:470px;display:flex;flex-direction:column;gap:10px">${btn('Capítulo 7','big')}${btn('Mapa','blue')}</div>`],
+['Caída','Solo repites el capítulo en el que estabas.',()=>shud('4.1K','77 m',28,1,10),()=>
+  sky('onyxia')+land('onyxia')+`<div class="dim" style="bottom:100px"></div><div class="center" style="top:60px;font-size:42px;color:var(--cream);text-shadow:0 3px 0 #000">¡Chof!</div>`+s('murky_fall',290,190,110)+
+  `<div class="center soft" style="top:262px;font-size:16px;line-height:1.7">Te faltaron <span class="gold">22 objetivos</span> para llegar a Pepe<br><span class="mut" style="font-size:13px">Conservas los capítulos completados</span></div><div class="abs" style="left:122px;top:470px;display:flex;gap:16px">${btn('Reintentar','big','width:160px')}${btn('Mapa','big blue','width:160px')}</div>`+s('murky_idle1',330,566,39)],
+['Guarida: inicio','El último escenario, igual en Arcade y en Historia: cascadas de lava, estalactitas, huevos a los dos lados, suelo agrietado y Onyxia vigilando al fondo. Es parte del fondo: no ataca.',()=>shud('0','0 m',0,0,10),()=>
+  sky('onyxia')+land('onyxia')+tg([220,470],[380,400],[300,320],[170,250],[330,170],[460,110])+s('murky_idle1',290,566,39)+zone(Z.onyxia[0])],
+['Guarida: la jaula','Lo mismo que la pluma, pero con la jaula de Pepe colgando al final del camino.',()=>shud('24.9K','158 m',48,3,10),()=>
+  sky('onyxia')+tg([190,500],[352,420],[220,322],[394,238])+glow(270,128,190,.75,'filter:sepia(1) saturate(4)')+`<div class="abs" style="left:269px;top:0;width:3px;height:98px;background:#3a2c2c"></div>`+s('pepe_cage',270,128,64)+s('murky_rise',344,376,39,'','flip')+s('whelp',90,250,40)+zone(Z.onyxia[0])],
+['Final','Pepe vuelve a su sitio. Como premio, viaja en la cabeza de Murky también en Arcade.',()=>shud('25.4K','161 m',50,3,10),()=>{const z=first();return sky(z)+land(z)+glow(290,440,300,.4)+murkyPepe(290,502,132,'murky_apex','pepe_happy')+
+  `<div class="center outl" style="top:40px;font-size:40px;color:var(--gold)">¡Pepe está libre!</div><div class="abs" style="left:60px;right:60px;top:108px;padding:14px 20px;border-radius:10px;background:rgba(6,12,26,.78);color:#fff1c9;font-size:15px;line-height:1.55;text-align:center">Onyxia ni se enteró: estaba contando huevos.<br>Pepe prometió mirar mejor en qué cabeza se duerme.</div>
+  <div class="center gold outl" style="top:212px;font-size:14px">Premio: Pepe te acompaña en Arcade</div><div class="abs" style="left:122px;top:246px;display:flex;gap:16px">${btn('Jugar Arcade','big','width:160px;font-size:16px')}${btn('Mapa','big blue','width:160px')}</div>`}],
+];
+let cur=0;
+const $=q=>document.querySelector(q), on=(q,b)=>document.querySelectorAll(q).forEach(x=>x.classList.toggle('on',x===b));
+function draw(){
+  $('#hud').innerHTML=V[cur][2](); $('#field').innerHTML=V[cur][3](); $('#cap').innerHTML='<b>'+V[cur][0]+'.</b> '+V[cur][1];
+  $('#texts tbody').innerHTML=route().map((z,i)=>`<tr><td>${i+1}</td><td>${Z[z][0]}</td><td>${Z[z][1]}</td></tr>`).join('');
+}
+$('#views').innerHTML=V.map((v,i)=>`<button data-v="${i}">${i+1} · ${v[0]}</button>`).join('');
+document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{cur=+b.dataset.v;on('#views button',b);draw();});
+document.querySelectorAll('.skins button').forEach(b=>b.onclick=()=>{on('.skins button',b);document.body.className=b.dataset.s;});
+document.querySelectorAll('.fac button').forEach(b=>b.onclick=()=>{on('.fac button',b);document.documentElement.classList.toggle('horde',!!b.dataset.f);draw();});
+const q=new URLSearchParams(location.search);
+$(`#views [data-v="${q.get('view')||0}"]`).click();
+if(q.get('skin')) $(`.skins [data-s="${q.get('skin')}"]`).click();
+if(q.get('horde')) $('.fac [data-f="horde"]').click();
+function fit(){const e=$('#scaler'),n=innerWidth<800;document.documentElement.classList.toggle('narrow',n);const w=e.parentElement.clientWidth-(n?16:40),k=Math.min(1,w/(n?656:906));e.style.transform=`translate(${12*k}px,${24*k}px) scale(${k})`;e.parentElement.style.height=800*k+'px';}
+addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>

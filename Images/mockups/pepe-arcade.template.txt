@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MurkyJourney - Arcade con Pepe</title>
+<style>
+body{margin:0;padding:20px;background:#0f1626;color:#e6ecfa;font:15px/1.5 "Segoe UI",Arial,sans-serif}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:26px 0 8px} p{margin:0 0 14px;color:#aebbd6;max-width:70ch}
+.top{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+canvas{display:block;max-width:100%;height:auto;border-radius:6px} .big{border:2px solid #c79a3a}
+.side{flex:1 1 250px;max-width:380px} fieldset{border:0;padding:0;margin:0 0 14px} legend{padding:0;margin-bottom:6px;font-weight:600}
+button{font:inherit;color:#e6ecfa;background:#22304f;border:1px solid #4a6090;border-radius:5px;padding:6px 12px;margin:0 4px 6px 0;cursor:pointer}
+button[aria-pressed=true]{background:#c79a3a;border-color:#c79a3a;color:#1a1405;font-weight:600} button:focus-visible,input:focus-visible{outline:3px solid #7fc4ff}
+input[type=range]{width:100%;accent-color:#c79a3a} #phase{min-height:3em;color:#e6ecfa;font-size:16px}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px} .strip canvas{width:100%}
+figure{margin:0} figcaption{font-size:13px;color:#aebbd6;margin-top:4px}
+</style></head><body>
+<h1>Arcade con Pepe rescatado</h1>
+<p>Una partida seguida, grabada con el motor del juego, desde poco antes del objetivo 200. Elige una escena o déjala correr.</p>
+<div class="top"><canvas class="big" id="field" width="580" height="628" aria-label="Partida de ejemplo"></canvas>
+<div class="side">
+<p id="phase"></p>
+<fieldset><legend>Escena</legend><button data-go="sale">1 · Pluma</button><button data-go="extra">2 · Salto extra</button><button data-go="rescate">3 · Rescate de Pepe</button><button data-go="cae">4 · Caída final</button></fieldset>
+<fieldset><legend>Velocidad</legend><button data-k="speed" data-v="1">Normal</button><button data-k="speed" data-v="0.3">Lenta</button><button data-k="speed" data-v="0">Pausa</button></fieldset>
+<fieldset><legend>Mapas en la caída</legend><button data-k="maps" data-v="1">Nuevo</button><button data-k="maps" data-v="0">Como ahora</button></fieldset>
+<label for="pos">Mover por la partida</label><input id="pos" type="range" min="0" value="0">
+</div></div>
+<h2>El rescate, paso a paso</h2><div class="strip" id="s1"></div>
+<h2>La caída por los mapas</h2><div class="strip" id="s2"></div>
+<h2>Tarjeta en la primera partida de Arcade con Pepe</h2>
+<p>Sale una sola vez, con Murky esperando en el suelo. Desaparece con el primer clic.</p>
+<canvas class="big" id="card" width="580" height="628" aria-label="Tarjeta explicativa"></canvas>
+<script>
+const SRC=%IMG%,F=%FRAMES%,HITS=%HITS%,EV=%EVENTS%,BOUNDS=%BOUNDS%,FALLT=%FALLT%,I={},W=580,H=628,PAD=.72,S={speed:1,maps:1};
+const ZONES=['elwynn','westfall','duskwood','stranglethorn','tanaris'],NAME=['Bosque de Elwynn','Páramos de Poniente','Bosque del Ocaso','Vega de Tuercespina','Tanaris'];
+const at={};for(const [k,n,x,y] of EV)at[k]={n,t:n/60,x,y};
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ease=q=>q*q*(3-2*q),rnd=i=>{const v=Math.sin(i*127.1+3.7)*43758.5;return v-Math.floor(v)};
+function spr(g,im,x,y,w,h=w,o={}){g.save();g.translate(x,H-y);g.scale(o.flip?-1:1,1);g.rotate((o.rot||0)*Math.PI/180);g.globalAlpha=clamp(o.a??1);g.globalCompositeOperation=o.add?'lighter':'source-over';g.drawImage(im,-w/2,-h/2,w,h);g.restore()}
+function text(g,s,x,y,size,col,o={}){g.save();g.font=(o.w||'bold')+' '+size+'px "Segoe UI"';g.textAlign=o.al||'center';g.globalAlpha=o.a??1;g.lineWidth=3;g.strokeStyle='#000';g.lineJoin='round';if(!o.flat)g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y);g.restore()}
+function sky(g,z,a){g.save();g.globalAlpha=a;g.drawImage(I[ZONES[z]+'_sky'],20,0,472,512,0,0,W,H);g.restore()}
+function label(g,z,a){if(a>0)text(g,NAME[z],W/2,34,17,'#ffeb8c',{a})}
+const feather=(g,x,y,t)=>{spr(g,I.glow,x,y,78+6*Math.sin(t*4),undefined,{a:.75,add:true});spr(g,I.feather,x,y+3*Math.sin(t*3),34,34,{rot:9*Math.sin(t*2.2)})};
+// contador: esquina superior derecha del mapa
+function counter(g,n,t){const g0=t-at.recoge.t,l0=t-at.extra.t,b=g0>.45&&g0<.85?1+.35*Math.sin((g0-.45)/.4*Math.PI):1,x=W-42,y=30;
+ g.save();g.fillStyle='rgba(10,18,38,.72)';g.strokeStyle='#c79a3a';g.lineWidth=1.5;g.beginPath();g.roundRect(W-84,9,74,42,8);g.fill();g.stroke();g.restore();
+ spr(g,I.feather,W-64,H-y,30*b,undefined,{a:n?1:.4});text(g,'×'+n,W-34,y+7,19,n?'#ffd35a':'#8d9ab8');
+ if(l0>0&&l0<.9)text(g,'-1',W-34,y+44+14*l0,18,'#ff8a70',{a:1-l0/.9})}
+const FALL=.45,DIP=.2,RISE=1.15;
+const flap=(t,f)=>Math.floor(t*f)%2?I.pepe_up:I.pepe_down;
+function scene(g,t){const i=clamp(Math.floor(t*60),0,F.length-1),f=F[i],[x,wy,vx,vy,cam,face,anim,bt,mode,mt,fe,fp,hit]=f,y=wy-cam+(mode==='play'?3:0),flip=face<0;
+ const down=mode==='fall'||mode==='land'||mode==='over';let z=4,zb=0;
+ if(down&&S.maps){z=0;while(z<BOUNDS.length&&wy>BOUNDS[z])z++;z=Math.min(z,4);sky(g,z,1);const B=700;if(z<4){const d=BOUNDS[z]-wy;if(d<B)sky(g,z+1,1-d/B)}
+  label(g,z,1)}
+ else sky(g,z,1);
+ const far=106.5-cam*.3,gr=72.5-cam;if(down){if(far>-75)spr(g,I.elwynn_far,W/2,far,W,145);if(gr>-75)spr(g,I.elwynn_ground,W/2,gr,W,145)}
+ for(const [bx,by,k] of f[13])spr(g,I.target,bx,by-cam,23*k);
+ if(!down)for(const h of HITS){const p=(t-h[0]/60)/.35;if(p<0||p>1)continue;const hy=h[2]-cam;
+  p<.23?spr(g,I.target,h[1],hy-3,29,14):spr(g,I.target,h[1],hy+10*p,23*(1+.45*p),undefined,{a:1-p});spr(g,I.target_ring,h[1],hy,23*(.9+1.7*p),undefined,{a:1-p,add:true});
+  for(const d of[-1,1])spr(g,I.puff,h[1]+d*(7+15*p),hy-3-5*p,7+6*p,undefined,{a:.8*(1-p)});text(g,'+'+h[3].toLocaleString('es'),h[1],H-hy-26-16*p,15,'#ffeb8c',{a:1-p*p})}
+ if(fp)feather(g,fp[0],fp[1]-cam,t);
+ // la pluma recogida vuela al contador
+ const r=(t-at.recoge.t)/.45;if(r>=0&&r<1){const e=ease(r),sx=at.recoge.x,sy=at.recoge.y-cam;spr(g,I.feather,sx+(W-64-sx)*e,sy+(H-30-sy)*e,34-4*r,undefined,{rot:360*e});if(r<.8)spr(g,I.target_ring,sx,sy,30+70*r,undefined,{a:1-r/.8,add:true})}
+ // salto extra: anillo y plumón bajo los pies
+ const x1=(t-at.extra.t)/.6;if(x1>=0&&x1<1){const sx=at.extra.x,sy=at.extra.y-cam-16;spr(g,I.target_ring,sx,sy,26+60*x1,18+26*x1,{a:1-x1,add:true});
+  for(let k=0;k<7;k++){const a=(k/6-.5)*2.4;spr(g,I.feather,sx+Math.sin(a)*52*Math.sqrt(x1),sy-8-Math.cos(a)*30*Math.sqrt(x1)-14*x1,11,undefined,{rot:200*x1*(k%2?1:-1)+k*50,a:1-x1*x1})}}
+ // Murky
+ let im,rot=0,sy=1,pad=false,seat=0,wob=0;const c=mt-FALL;
+ if(mode==='fall'||(mode==='carry'&&c<0)){im=Math.floor(t*9)%2?I.murky_tumble1:I.murky_tumble2;rot=360*(1.1*mt+.42*mt*mt);pad=true}
+ else if((mode==='carry')||(mode==='land'&&mt<1.45)){const q=mode==='carry'?c:mt;im=I.murky_hang;pad=true;rot=q<.55?16*Math.sin(q*15)*Math.exp(-q*2.5):6*Math.sin(q*7);sy=1+.22*Math.exp(-q*7)*Math.cos(q*16)}
+ else if(down)im=I['murky_idle'+(Math.floor(t/.7)%2+1)];
+ else{const lean=clamp(Math.abs(vx)/347)*(vy>0?16:-10);
+  if(anim==='crouch'){im=I.murky_crouch;pad=true;sy=1-.24*Math.sin(bt/.08*Math.PI/2);seat=-39*(1-sy)-6}
+  else if(anim==='leap'){const q=bt-.08;im=I.murky_leap;pad=true;sy=1+.24*Math.exp(-9*q)*Math.cos(16*q);rot=lean}
+  else{im=I['murky_'+(anim==='flip'?'apex':anim)]||I.murky_apex;rot=lean*clamp(Math.abs(vy)/200)}}
+ const s=pad?39/PAD:39;spr(g,im,x,y,s*(2-sy),s*sy,{rot,flip});
+ // Pepe
+ const P=20/PAD,gone=t-at.suelta.t,head=y+39*.62+seat;
+ if(mode==='carry'){
+  if(mt<.2){const q=mt/.2;spr(g,flap(t,16),x-46*q,head+70*q,P,P,{rot:-200*q})}
+  else if(c<0){const q=ease((mt-.2)/(FALL-.2));spr(g,I.pepe_up,x-46*(1-q),head+70*(1-q)+4,P,P,{rot:50*(1-q)})}
+  else{const w=c<DIP?18:14;spr(g,flap(t,w),x,y+27+(Math.floor(t*w)%2?-.6:.6),P);
+   for(let k=0;k<5;k++){const q=c/1.1;if(q<1)spr(g,I.feather,x+(rnd(k+4)*2-1)*38+7*Math.sin(c*5+k*2),y+22-10*k-60*c,8,8,{rot:50*Math.sin(c*4+k),a:1-q})}}}
+ else if(mode==='play'&&t<at.rescate.t)spr(g,I.pepe,x,head,19,19,{flip});
+ else if(mode==='play'&&gone>=0&&gone<1.3){const q=gone/1.3,left=at.suelta.x>W/2?1:-1;spr(g,flap(t,14),at.suelta.x+left*(40*q+330*q*q),at.suelta.y-cam+27+30*Math.sin(q*3)+250*q*q,P,P,{flip:left<0,rot:-14})}
+ else if(mode==='fall'&&FALLT-mt<.5){const q=1-(FALLT-mt)/.5,e=q*q;spr(g,I.pepe_up,x-150*(1-e),y+28+(H-y)*(1-e),P,P,{rot:62*(1-e)})}
+ else if(mode==='land'){if(mt<1.45)spr(g,flap(t,mt<.55?18:11),x,y+27,P);else{const q=(mt-1.45)/.3;spr(g,flap(t,11),x,y+27+9*Math.sin(q*Math.PI)-3*q,P)}}
+ else if(mode==='over')spr(g,I.pepe,x,y+24,19,19,{flip});
+ counter(g,fe,t);
+ if(mode==='over'){g.save();g.globalAlpha=clamp((F.length-1-i)<100?(110-(F.length-1-i))/20:0);g.fillStyle='rgba(10,16,32,.8)';g.fillRect(115,170,350,120);g.strokeStyle='#c79a3a';g.lineWidth=2;g.strokeRect(115,170,350,120);text(g,'Fin de la partida',290,222,26,'#ffd35a',{flat:1,a:g.globalAlpha});text(g,'(resultados, como ahora)',290,258,15,'#dfe7f8',{flat:1,w:'normal',a:g.globalAlpha});g.restore()}
+}
+function phase(t){const s=k=>t-at[k].t;
+ if(s('sale')<0)return 'Llega al objetivo 200…';if(s('recoge')<0)return 'Al tocar el objetivo 200 aparece la pluma, un poco más arriba en el camino.';
+ if(s('recoge')<1.6)return 'La recoge: impulso de salto y +1 en el contador.';
+ if(s('extra')<0)return s('extra')>-1.4?'Falla el salto y se va a caer…':'Sigue subiendo con una pluma guardada.';
+ if(s('extra')<1.6)return '¡Clic en el aire! Gasta la pluma y salta como con el primer clic.';
+ if(s('rescate')<0)return s('rescate')>-1.2?'Falla otra vez, y ya no le quedan plumas.':'Se salvó y sigue la partida.';
+ if(s('suelta')<0)return 'Primera caída: Pepe lo atrapa y lo sube un par de objetivos.';if(s('suelta')<1.4)return 'Lo lanza hacia el siguiente objetivo y se va volando.';
+ if(s('cae')<0)return 'La partida sigue, ya sin Pepe en la cabeza.';if(s('cae')<FALLT)return S.maps?'Segunda caída: baja por los mapas que ya recorrió.':'Como ahora: se ve siempre el último mapa.';
+ return 'Pepe vuelve y lo salva junto al suelo. Fin de la partida.'}
+const $=id=>document.getElementById(id),fg=$('field').getContext('2d'),pos=$('pos');let t=0,last=0;pos.max=F.length-1;
+function tick(n){t+=Math.min(.05,(n-last)/1000)*S.speed;last=n;if(t*60>=F.length)t=0;scene(fg,t);pos.value=Math.floor(t*60);const p=phase(t);if($('phase').textContent!==p)$('phase').textContent=p;requestAnimationFrame(tick)}
+pos.oninput=()=>{t=pos.value/60;S.speed=0;sync()};
+function strip(id,keys,z,maps){const d=$(id);d.innerHTML='';const keep=S.maps;S.maps=1;for(const [kt,a] of keys){const f=F[Math.floor(kt*60)],c=document.createElement('canvas');c.width=360;c.height=330;const g=c.getContext('2d');
+  const cx=clamp(f[0],180/z,W-180/z),cy=clamp(H-(f[1]-f[4]),165/z,H-165/z);maps?g.setTransform(360/W,0,0,360/W,0,-30):g.setTransform(z,0,0,z,180-z*cx,165-z*cy);scene(g,kt);
+  const w=document.createElement('figure'),l=document.createElement('figcaption');l.textContent=a;w.append(c,l);d.append(w)}S.maps=keep}
+function card(){const g=$('card').getContext('2d');sky(g,0,1);spr(g,I.elwynn_far,W/2,106.5,W,145);spr(g,I.elwynn_ground,W/2,72.5,W,145);
+ for(const [x,y] of [[300,150],[210,560],[380,610]])spr(g,I.target,x,y,23);spr(g,I.murky_idle1,W/2,58,39);spr(g,I.pepe,W/2,82,19);counter(g,0,0);
+ g.fillStyle='rgba(12,24,58,.93)';g.strokeStyle='#d9ad45';g.lineWidth=2;g.beginPath();g.roundRect(65,90,450,330,10);g.fill();g.stroke();
+ text(g,'¡Pepe viene contigo!',290,132,25,'#ffd35a',{flat:1});
+ const row=(y,im,w,a,b)=>{spr(g,I.glow,112,H-y,70,undefined,{a:.35,add:true});spr(g,im,112,H-y,w);text(g,a,155,y-5,17,'#fff',{flat:1,al:'left'});text(g,b,155,y+17,14.5,'#c3d0ee',{flat:1,al:'left',w:'normal'})};
+ row(185,I.pepe_up,46,'Pepe te salva una vez','En tu primera caída te atrapa y te sube.');
+ row(260,I.feather,36,'Busca sus plumas','Aparece una cada 200 objetivos que toques.');
+ row(335,I.murky_leap,50,'Una pluma es un salto extra','Haz clic en el aire para usarla.');
+ text(g,'Haz clic para saltar',290,398,15,'#ffeb8c',{flat:1})}
+function sync(){document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.k])===b.dataset.v))}
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{S[b.dataset.k]=+b.dataset.v;sync()});
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{t=Math.max(0,at[b.dataset.go].t-(b.dataset.go==='sale'?.6:1));if(!S.speed)S.speed=1;sync()});
+Promise.all(Object.entries(SRC).map(([n,u])=>new Promise(r=>{const i=new Image();i.onload=r;i.src=u;I[n]=i}))).then(()=>{sync();const R=at.rescate.t,C=at.cae.t;
+ strip('s1',[[R+.12,'1. Se le escapa y Pepe sale despedido'],[R+.36,'2. Pepe baja a por él'],[R+.52,'3. Lo atrapa'],[R+1.2,'4. Lo sube'],[at.suelta.t+.12,'5. Lo suelta con un salto'],[at.suelta.t+.6,'6. Pepe se va volando']],2);
+ const zt=[];for(let z=4;z>=0;z--){const a=F.findIndex((f,i)=>i/60>C&&f[8]==='fall'&&f[1]<(BOUNDS[z]??1e9)&&f[1]<(BOUNDS[z]??1e9)-(z<4?750:0));zt.push([z===0?C+FALLT-.12:Math.max(a/60,C+.3),NAME[z]])}strip('s2',zt,1,1);
+ card();requestAnimationFrame(n=>{last=n;tick(n)});window.shot=k=>{S.speed=0;t=k;scene(fg,k)};window.at=at});
+</script></body></html>
