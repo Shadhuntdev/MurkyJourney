@@ -13,3 +13,17 @@ venv/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Mockups: rebuilt by Images/mockups/*-art.py and *-build.py
+Images/mockups/video-art/
+Images/mockups/fall/
+Images/mockups/story/*
+!Images/mockups/story/implementado.png
+!Images/mockups/story/jaula_antes_despues.png
+Images/mockups/alliance.html
+Images/mockups/fall.html
+Images/mockups/horde.html
+Images/mockups/jump.html
+Images/mockups/pepe-arcade.html
+Images/mockups/story.html
+Images/mockups/video.html
