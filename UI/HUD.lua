@@ -30,17 +30,20 @@ local function FormatNumber(n)
   until k == 0
   return formatted
 end
-HUD.FormatNumber = FormatNumber
 
--- Narrow slots: from 100,000 up, three significant digits and a suffix (123K, 4.56M, 331B).
+-- Every score on screen goes through here: from 100,000 up, three significant digits and a
+-- suffix (123K, 4.56M, 331B); past the last suffix, 1.48e+36.
 local function FormatShort(n)
   n = math.floor(n)
   if n < 100000 then
     return FormatNumber(n)
   end
-  local suffixes, i = L.NUMBER_SUFFIXES, 0
+  local full, suffixes, i = n, L.NUMBER_SUFFIXES, 0
   while n >= 999.5 and i < #suffixes do
     n, i = n / 1000, i + 1
+  end
+  if n >= 999.5 then
+    return ("%.2e"):format(full)
   end
   local fmt = n >= 99.95 and "%.0f" or n >= 9.995 and "%.1f" or "%.2f"
   return fmt:format(n) .. suffixes[i]

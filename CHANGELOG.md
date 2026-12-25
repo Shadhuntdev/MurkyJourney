@@ -7,6 +7,13 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+- Every score is shortened (like 71.9B), wherever it is shown: the main menu, the results, the story map and finished chapters too. New suffixes for the biggest ones: Sx, Sp, Oc, No and Dc.
+
+### Fixed
+- Huge scores no longer run off the window in the results and under the Arcade button.
+- The zone name no longer shows through the results title or behind Murky in the main menu: it is hidden while a menu is open.
+
 ## [1.0.1] - 2026-12-24
 
 ### Changed
