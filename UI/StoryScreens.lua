@@ -266,7 +266,7 @@ function Screens:RefreshMap()
   end
   self.playButton:SetLabel(L.PLAY_CHAPTER:format(self.picked))
   local best = save.best[self.picked]
-  self.mapBest:SetText(best and L.CHAPTER_BEST:format(HUD.FormatNumber(best)) or "")
+  self.mapBest:SetText(best and L.CHAPTER_BEST:format(HUD.FormatShort(best)) or "")
 end
 
 ---------------------------------------------------------------- chapter card
@@ -370,7 +370,7 @@ end
 -- done: the highest chapter completed (a replay shows every feather found so far).
 function Screens:ShowDone(chapter, zone, results, isBest, done)
   self.doneChapter = chapter
-  self.doneLines:SetText(L.CHAPTER_DONE:format(chapter, HUD.FormatNumber(results.score), results.whelps))
+  self.doneLines:SetText(L.CHAPTER_DONE:format(chapter, HUD.FormatShort(results.score), results.whelps))
   self.doneBest:SetText(isBest and L.CHAPTER_NEW_BEST:format(zone.name) or "")
   for i, t in ipairs(self.doneFeathers) do
     local k = i <= done and 1 or 0.2

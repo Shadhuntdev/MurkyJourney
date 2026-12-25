@@ -378,7 +378,7 @@ local function RecordText(best)
   if not best or (best.score or 0) <= 0 then
     return L.NO_RECORD
   end
-  return L.RECORD_LINE:format(HUD.FormatNumber(best.score), L.YARDS:format(best.height or 0))
+  return L.RECORD_LINE:format(HUD.FormatShort(best.score), L.YARDS:format(best.height or 0))
 end
 
 function Menu:HideAll()
@@ -561,7 +561,7 @@ function Menu:ShowStoryFail(results, chapter, goal)
   self.resultTitle:SetText(L.GAME_OVER)
   Widgets.SetRole(self.resultTitle, "title")
   self.resultArt:SetTexture(API.Asset("murky_fall"))
-  self.resultScore:SetText(HUD.FormatNumber(results.score))
+  self.resultScore:SetText(HUD.FormatShort(results.score))
   local text = chapter == MJ.Story.COUNT and L.STORY_FAIL_CAGE or L.STORY_FAIL
   self.resultLines:SetText(text:format(goal - results.progress))
   self.resultBest:SetText(L.STORY_FAIL_HINT)
@@ -575,7 +575,7 @@ function Menu:ShowResults(results, isNewRecord, best, rank)
   self.resultTitle:SetText(isNewRecord and L.NEW_RECORD or L.GAME_OVER)
   Widgets.SetRole(self.resultTitle, isNewRecord and "gold" or "title")
   self.resultArt:SetTexture(API.Asset(isNewRecord and "murky_apex" or "murky_fall"))
-  self.resultScore:SetText(HUD.FormatNumber(results.score))
+  self.resultScore:SetText(HUD.FormatShort(results.score))
   self.resultLines:SetText(L.RESULT_LINES:format(L.YARDS:format(results.height), results.targets, results.whelps))
   local bestText = RecordText(best)
   if best and best.bestHeight and best.bestHeight > 0 then

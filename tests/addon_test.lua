@@ -990,11 +990,11 @@ do
   Game:ShowHighScores()
   check(Game.menu.highScores:IsShown() and not Game.menu.hsEmpty:IsShown(), "High Scores list shown")
   local row1 = Game.menu.hsRows[1]
-  check(row1.badge.num._text == 1 and row1[1]._text == MJ.HUD.FormatNumber(list[1].score)
+  check(row1.badge.num._text == 1 and row1[1]._text == MJ.HUD.FormatShort(list[1].score)
     and row1[3]._text == "Elwynn Forest" and not Game.menu.hsRows[2][1]:IsShown(),
     "High Scores rows (" .. tostring(row1[3]._text) .. ")")
-  check(Game.sidebar.rows[1].score._text == MJ.HUD.FormatNumber(list[1].score)
-    and Game.sidebar.recordValue._text == MJ.HUD.FormatNumber(list[1].score), "the sidebar shows the record")
+  check(Game.sidebar.rows[1].score._text == MJ.HUD.FormatShort(list[1].score)
+    and Game.sidebar.recordValue._text == MJ.HUD.FormatShort(list[1].score), "the sidebar shows the record")
   Game:ShowMainMenu()
   check(Game.menu.start:IsShown() and Game.menu.continueButton._alpha == 0.4, "after game over there is nothing to continue")
 end
@@ -1135,7 +1135,32 @@ do
     db.scores = scores
     menu:SelectScope(real)
   end
-  check(MJ.HUD.FormatNumber(1234567890123456) == "1,234,567,890,123,456", "big scores are written in full")
+  check(MJ.HUD.FormatShort(1484411018057029779456) == "1.48Sx" and MJ.HUD.FormatShort(9.996e35) == "1.00e+36"
+    and MJ.HUD.FormatShort(1.484e40) == "1.48e+40", "huge scores stay short, also past the last suffix")
+  do  -- every screen with a score shortens it, and the zone name leaves room for their titles
+    local menu, story, big = Game.menu, Game.menu.story, 1484411018057029779456
+    local results = { score = big, height = 2282, targets = 513, whelps = 57, progress = 3 }
+    local label = Game.renderer.zoneLabel
+    local function Short(fs) return fs._text:find("1.48Sx", 1, true) and not fs._text:find("1,484", 1, true) end
+    menu:ShowResults(results, true, { score = big, height = 2282 }, 1)
+    Frame(Game.window.frame, 1 / 60)
+    check(Short(menu.resultScore) and Short(menu.resultBest), "the results shorten the score and the record")
+    check(not label:IsShown(), "no zone name under the results title")
+    menu:ShowStoryFail(results, 1, 50)
+    check(Short(menu.resultScore), "the story results shorten the score")
+    menu:HideAll()
+    story:ShowDone(1, Game.renderer.zone, results, true, 1)
+    check(Short(story.doneLines), "a finished chapter shortens the score")
+    menu:HideAll()
+    story:ShowMap({ done = 1, best = { big, big }, seen = true })
+    check(Short(story.mapBest), "the story map shortens the chapter's best score")
+    menu:HideAll()
+    Frame(Game.window.frame, 1 / 60)
+    check(label:IsShown(), "the zone name is back without a menu")
+    menu:ShowStart({ score = big, height = 2282 }, false)
+    check(Short(menu.startRecord), "the main menu shortens the record")
+    Game:ShowMainMenu()
+  end
   check(MJ.HUD.FormatShort(99999) == "99,999" and MJ.HUD.FormatShort(100000) == "100K" and MJ.HUD.FormatShort(999999) == "1.00M" and MJ.HUD.FormatShort(4567890) == "4.57M" and MJ.HUD.FormatShort(330766987500) == "331B" and MJ.HUD.FormatShort(3971440) == "3.97M", "slots abbreviate big numbers")
   do  -- a long value shrinks to fit beside its label, a short one keeps the full size
     local hud = Game.hud

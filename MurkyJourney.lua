@@ -191,6 +191,7 @@ function Game:OnUpdate(elapsed)
   self.hud:Update(engine, self.db.best)
   self.menu:Update(elapsed)
   self.menu.story:Update(engine)
+  self.renderer.zoneLabel:SetShown(not self.menu:IsAnyShown())   -- (it would sit under their titles)
   local flight = self.flight
   if flight then
     local now = GetTime()
@@ -228,7 +229,7 @@ end
 function Game:OnEngineEvent(event, a, b)
   self:PlayEventSound(event)
   if event == "target" then
-    self.renderer:Popup("+" .. b, a.cx, a.y + 26)
+    self.renderer:Popup("+" .. MJ.HUD.FormatShort(b), a.cx, a.y + 26)
   elseif event == "whelp" then
     self.renderer:Popup("x2!", a.x, a.y + 24, true)
   elseif event == "feather" or event == "spend" then
