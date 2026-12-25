@@ -7,6 +7,8 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-25
+
 ### Changed
 - Every score is shortened (like 71.9B), wherever it is shown: the main menu, the results, the story map and finished chapters too. New suffixes for the biggest ones: Sx, Sp, Oc, No and Dc.
 
