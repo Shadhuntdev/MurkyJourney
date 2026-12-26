@@ -6,7 +6,7 @@
   themselves are kept by Core/Leaderboard.lua.
 
   Messages (prefix "MurkyJ"; a record is Leaderboard.Encode's six fields plus
-  the addon version, which older versions ignore):
+  the addon version and the scoring rules, which older versions ignore):
     guild channel
       "B<TAB>record"        my best game
       "R"                   asks everyone for theirs (answered once a minute at most)
@@ -21,7 +21,8 @@
     - A new record goes to the guild and to the friends online who answered.
     - Nothing is sent in combat (it waits), nor when sharing is off (Options).
   Records made on a beta don't count: those a beta sends, and those of games played
-  before 1.0.0 (1.0.0 kept them). Any final version's count.
+  before 1.0.0 (1.0.0 kept them). Any final version's count: those up to 1.0.2, when a
+  whelp doubled everything, are converted (ScoreManager.FromDoubling).
   Only records from guildmates (guild channel) and from players on my friends
   lists are kept, and only current guildmates and friends are shown. A player's
   alts are one row (the install id). Players are kept by name with their realm
@@ -48,6 +49,7 @@ local GAP_WHISPER = 1         -- s between whispers / Battle.net messages
 local RESCAN_DELAY = 2        -- friends list events come in bursts
 local SHARE_EVERY = 30        -- s between two manual shares
 local MAX_LEN = 250
+local RULES = "2"             -- how scores are counted: with pearls (up to 1.0.2 nothing was sent)
 
 local db                      -- MurkyJourneyDB
 local game                    -- the controller (MJ.Game)
@@ -163,11 +165,14 @@ function Social.OwnRecord()
 end
 
 local function EncodeOwn(own)
-  return LB.Encode(own) .. TAB .. (MJ.API.AddonVersion() or "")
+  return LB.Encode(own) .. TAB .. (MJ.API.AddonVersion() or "") .. TAB .. RULES
 end
 
 -- The record in a split message, or nil (bad, or made on a beta; the oldest give no version).
 local function Received(fields)
+  if fields[9] ~= RULES then
+    fields[2] = MJ.ScoreManager.FromDoubling(tonumber(fields[2]))
+  end
   local version, record = fields[8] or "", LB.Decode(fields, 2)
   if version == "" or version:find("beta", 1, true) or not record or (record.date or 0) < LB.FINAL_SINCE then
     return nil

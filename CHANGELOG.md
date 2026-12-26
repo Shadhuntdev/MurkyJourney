@@ -7,6 +7,21 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
+### Added
+- **Pearls.** Fill up your points and you earn a pearl, with its own sound; the points left over count toward the next one. The first pearl takes 1,000,000 points and each one costs 250,000 more. Lists rank by pearls first, then by points.
+- **What's New window** after each update, with the changes of the last three versions in English and Spanish. Tick the box to hide it until the next update; open it again from Options or with `/murky changelog`.
+
+### Changed
+- **A whelp doubles the points toward your next pearl**, not your whole score, so scores no longer grow into numbers nobody can read. Every score shows its pearls and shortened points.
+- High Scores, Options and the story map now fill the whole window, so every score fits on one line.
+- Your records are kept: those above a million are converted to pearls, once, in the same order. The conversion is approximate. The original numbers stay in the saved data.
+- Records from players on 1.0.0 to 1.0.2 are converted too. They will see yours as a plain number, lower than theirs, until they update.
+
+### Fixed
+- Records above 9.01Qa now reach the guild and friends lists.
+
 ## [1.0.2] - 2026-12-25
 
 ### Changed

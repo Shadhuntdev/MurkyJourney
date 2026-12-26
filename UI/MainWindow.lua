@@ -47,6 +47,7 @@ MainWindow.WINDOW_W = MainWindow.WINDOW_W_FOLDED + SIDE_GAP + MainWindow.SIDEBAR
 MainWindow.WINDOW_H = FIELD_TOP + C.FIELD_H + PAD + BORDER
 local FLIGHT_GAP = 8
 MainWindow.FLIGHT_H = MJ.FlightBar.HEIGHT + FLIGHT_GAP   -- the window grows by this during a flight
+local FULL_TOP = BORDER + BAND_H                        -- the big menus start under the title band
 local SIDE_H = MainWindow.WINDOW_H - TOP - PAD - BORDER
 
 MainWindow.FRAME_NAME = "MurkyJourneyFrame"
@@ -131,6 +132,13 @@ function MainWindow.Create(game)
   side:SetPoint("TOPLEFT", LEFT + C.FIELD_W + SIDE_GAP, -TOP)
   side:SetSize(MainWindow.SIDEBAR_W, SIDE_H)
 
+  -- Big menus (Menu.FullOverlay): the whole window under the title band, above everything
+  -- but the flight bar. Not a child of the field, which clips its children.
+  local full = CreateFrame("Frame", nil, frame)
+  full:SetPoint("TOPLEFT", BORDER, -FULL_TOP)
+  full:SetHeight(MainWindow.WINDOW_H - FULL_TOP - BORDER)
+  full:SetFrameLevel(field:GetFrameLevel() + 40)         -- (the field's border is at + 30)
+
   -- Flight bar slot (UI/FlightBar.lua fills it), under the field
   local flight = CreateFrame("Frame", nil, frame)
   flight:SetPoint("TOPLEFT", field, "BOTTOMLEFT", 0, -FLIGHT_GAP)
@@ -146,6 +154,7 @@ function MainWindow.Create(game)
     field = field,
     clipped = clipped,
     side = side,
+    full = full,
     flight = flight,
     restartButton = restart,
     menuButton = menu,
@@ -160,10 +169,19 @@ end
 
 -- Folds the sidebar away (narrow window) or shows it.
 function MainWindow.SetFolded(window, folded)
-  window.side:SetShown(not folded)
-  window.frame:SetWidth(folded and MainWindow.WINDOW_W_FOLDED or MainWindow.WINDOW_W)
+  local width = folded and MainWindow.WINDOW_W_FOLDED or MainWindow.WINDOW_W
+  window.folded = folded
+  window.side:SetShown(not folded and not window.covered)
+  window.frame:SetWidth(width)
+  window.full:SetWidth(width - 2 * BORDER)
   window.foldButton.icon:SetTexCoord(folded and 0 or 1, folded and 1 or 0, 0, 1)   -- the way the window's edge goes: << folds it, >> brings it back
   window.foldButton.tooltip = folded and L.SIDEBAR_SHOW or L.SIDEBAR_HIDE
+end
+
+-- A big menu opens or closes: the sidebar, which is taller during a flight, hides under it.
+function MainWindow.SetCovered(window, covered)
+  window.covered = covered
+  window.side:SetShown(not window.folded and not covered)
 end
 
 -- Shows the flight bar slot and makes the window (and the sidebar) taller, or the reverse.

@@ -19,7 +19,8 @@ https://github.com/user-attachments/assets/a07a58bd-b947-46a3-bfb6-7c53999afadc
 - **Options**: five skins (Alliance Blue, Horde Red, Arcane Violet, Classic and Black Dragon Scale, unlocked by finishing the story; your faction's until you pick one), the window size (50% to 150% in 10% steps), the minimap button and whether to share your best game with your guild and your friends.
 - Move the **mouse** left and right: Murky follows the cursor smoothly and runs toward it (it turns around to face where it moves). You don't need to press any button.
 - Touching a **target** (for now, a white circle) bounces Murky up. The n-th target is worth n × 10 points (10, 20, 30, …). Each bounce is just high enough to land on the second target above (so you can skip one) but never reaches the third, however close together they are, and long enough to cross the whole field when a target is on the other side.
-- Catching a **whelp** (a baby dragon flying across the screen) doubles your score (×2) and bounces you up, like a target.
+- Catching a **whelp** (a baby dragon flying across the screen) doubles your points (×2) and bounces you up, like a target.
+- **Pearls**: 1,000,000 points earn the first pearl and each one costs 250,000 more; the points left over count toward the next. A whelp doubles only those points, not the pearls. Scores rank by pearls, then points.
 - Murky starts standing on the ground: **click** the play field to make the first jump. Before the first target you can land and jump again. After that, if it misses the targets and falls out of the screen, it falls all the way back to the start (faster and faster, through the zones it climbed) and the game ends when it lands.
 - At the top of each jump Murky hangs in the air for a moment before it starts to fall.
 - On the results screen Murky can still walk on the ground, following the mouse, and hops when you click.
@@ -72,6 +73,7 @@ To install from this repository without building, copy the whole folder. Only `M
 | `/murkyjourney skin classic` | Skin: `alliance`, `horde`, `violet`, `dragon` or `classic` |
 | `/murkyjourney share guild off` | Stop (or `on`: start) sharing your best game with the guild (`guild`) or friends (`friends`) |
 | `/murkyjourney flight off` | Don't open the game on takeoff (`on`: open it, the default) |
+| `/murkyjourney changelog` | Show what's new in the last versions |
 | `/murkyjourney resetrecord` | Delete your record and the High Scores |
 | `/murkyjourney resetstory` | Start the story from the beginning (drops the game in progress; the record and High Scores stay) |
 
@@ -102,6 +104,7 @@ MurkyJourney/
 ├── MurkyJourney.toc            manifest (Retail + Forever)
 ├── MurkyJourney.lua            entry point: SavedVariables, slash commands, the single OnUpdate
 ├── Locales.lua               English / Spanish strings
+├── News.lua                  what the What's New window says of each version
 ├── Compatibility/
 │   ├── ClientDetection.lua   detects the client flavor (retail, forever, classic…)
 │   └── API.lua               wrappers for APIs that differ between clients
@@ -131,6 +134,7 @@ MurkyJourney/
 │   ├── GameRenderer.lua      texture pools, parallax, snow, zone cross-fade, animations
 │   ├── Menu.lua              main menu, scoreboard tabs, options, pause and results screens
 │   ├── StoryScreens.lua      story mode: introduction, map, chapter card, chapter done, ending
+│   ├── NewsScreen.lua        the What's New window (News.lua)
 │   ├── MinimapButton.lua     the logo button on the minimap edge
 │   └── OptionsPanel.lua      the page in the game's Options → AddOns
 ├── Assets/                   original sprites (32-bit TGA) and sounds (OGG), see Assets/README.md
@@ -167,7 +171,7 @@ MurkyJourney/
 - **Mouse and UI scale.** The cursor position is `GetCursorPosition() / field:GetEffectiveScale() - field:GetLeft()`, so it stays correct with any UI scale and any window scale.
 - **Varied but always reachable.** Targets follow random patterns (scattered, zigzag, stairs, full-width jump, optional forks) that change every few targets. Each bounce aims two targets up (`Engine:BounceSpeed`). A target is never higher than the strongest bounce can reach twice in a row (`PlatformManager.MaxGap`), never farther sideways than Murky can travel during the lowest bounce toward it (`PlatformManager.HorizontalReach`), and never straight above the previous one.
 - **Skins only re-paint.** Every skinned widget registers a restyle function with `UI/Skins.lua`; switching skins re-sets textures and colors on what exists, so nothing is created.
-- **Sharing is checked, small and quiet.** Messages carry one record (six tab-separated fields). `Core/Leaderboard.lua` checks every field before anything is kept, and `Social/Social.lua` throttles sending and holds it during combat.
+- **Sharing is checked, small and quiet.** Messages carry one record (six tab-separated fields), the addon version and the scoring rules; records counted with the old rules are converted. `Core/Leaderboard.lua` checks every field before anything is kept, and `Social/Social.lua` throttles sending and holds it during combat.
 - **Camera on the last target.** The camera rests on the last target hit, so the targets ahead are visible and the one you fall back onto never leaves the screen.
 
 ## Development

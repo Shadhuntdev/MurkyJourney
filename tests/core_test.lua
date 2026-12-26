@@ -642,6 +642,40 @@ do
   MJ.ScoreManager.ApplyWhelp(sm)
   check(sm.score == 60 and sm.whelps == 1, "whelp x2")
 
+  -- pearls: the first at a million, each one 250,000 dearer; a whelp doubles only the points
+  local SM, M = MJ.ScoreManager, 1000000
+  local function Is(score, pearls, points)
+    local n, rest = SM.Split(score)
+    return n == pearls and rest == points
+  end
+  check(Is(0, 0, 0) and Is(M - 1, 0, M - 1) and Is(M, 1, 0) and Is(2.25 * M - 1, 1, 1.25 * M - 1) and Is(2.25 * M, 2, 0)
+    and Is(3.75 * M + 7, 3, 7), "what each pearl costs")
+  local exact, total = true, 0
+  for n = 1, 5000 do
+    total = total + M + (n - 1) * 250000
+    exact = exact and Is(total - 1, n - 1, M + (n - 1) * 250000 - 1) and Is(total, n, 0)
+  end
+  check(exact, "and none is off by one point")
+  sm = SM.New()
+  sm.score, sm.points = M - 10, M - 10
+  local points, pearl = SM.AddTarget(sm)
+  check(points == 10 and pearl and sm.pearls == 1 and sm.points == 0, "a target completes a pearl")
+  sm.score = sm.score + 700000
+  sm.points = 700000
+  local newScore, second = SM.ApplyWhelp(sm)
+  check(second and newScore == 2.4 * M and sm.pearls == 2 and sm.points == 150000, "a whelp doubles the points, not the pearls, and the rest is kept")
+  check(not select(2, SM.ApplyWhelp(sm)) and sm.points == 300000, "without a pearl it says so")
+  -- scores up to 1.0.2, when a whelp doubled everything
+  local From = SM.FromDoubling
+  check(From(547720) == 547720 and From(M) == M and From(nil) == nil, "under a million nothing changes")
+  check(SM.Split(From(495868600)) == 4 and SM.Split(From(15073678340)) == 6 and SM.Split(From(1.48441101805703e21)) == 23, "old scores in pearls")
+  local rising, last = true, 0
+  for i = 0, 3000 do
+    local now = From(M * 1.07 ^ i)
+    rising, last = rising and now > last, now
+  end
+  check(rising, "and in the same order")
+
   -- in a real run, a whelp collision fires and doubles
   local caught = 0
   for seed = 1, 20 do

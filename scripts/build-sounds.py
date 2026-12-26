@@ -5,6 +5,7 @@ Exporta los efectos de sonido del juego a Assets/sound_*.ogg.
     set FFMPEG=ruta\\ffmpeg.exe      (si no esta en el PATH)
     set CHROME=ruta\\chrome.exe      (si no es la de siempre)
     python scripts/build-sounds.py
+    python scripts/build-sounds.py pearl     # solo los que se nombran
 
 Los sintetiza el codigo del trailer (Images/mockups/video-music.js, Web Audio)
 en un Chrome sin ventana, que devuelve cada uno en WAV a este script; ffmpeg los
@@ -13,6 +14,7 @@ pasa a OGG, porque WoW no reproduce WAV con PlaySoundFile.
 import http.server
 import os
 import subprocess
+import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -28,11 +30,14 @@ SOUNDS = {
     "pepe": (0.9, 0.55, "for(let t=0;t<.6;t+=.09)s.flap(t,.3);s.chirp(.1,2100,.2);s.chirp(.22,2500,.2)"),
     "fall": (0.9, 0.4, "s.osc('sine',1500,0,.85,s.env(0,.05,.8,.2,s.fx),220,.85)"),
     "crash": (1.1, 0.7, "s.boom(0,.8);s.noise(0,.2,'bandpass',900,.7,.4)"),
+    "pearl": (1.4, 0.6, "s.spark(0,[79,84,88,91,96],.2,.07);s.box(84,.35,.15);s.box(91,.42,.15)"),
     "gameover": (0.9, 0.55, "s.gurgle(0,.3,250);s.gurgle(.32,.45,190)"),
     "chapter": (2.0, 0.65, "s.spark(0,[72,76,79,84,88,91,96],.2,.09);[72,76,79,84].forEach(m=>s.box(m,.75,.15))"),
 }
 for i, note in enumerate((72, 76, 79), 1):      # do, mi, sol, como en la subida del trailer
     SOUNDS["target%d" % i] = (0.3, 0.35, "s.osc('sine',s.hz(%d),0,.16,s.env(0,.002,.15,.3,s.fx,.15),s.hz(%d),.1)" % (note, note + 12))
+if sys.argv[1:]:
+    SOUNDS = {name: SOUNDS[name] for name in sys.argv[1:]}
 
 PAGE = """<!doctype html><meta charset="utf-8"><script>%s
 (async()=>{const all={%s};for(const [name,[dur,peak,play]] of Object.entries(all)){

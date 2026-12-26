@@ -49,6 +49,7 @@ To replace a sprite with hand-made art, keep the **name, size and format**. The 
 | `puff.tga`, `clod.tga`, `star.tga` | 64×64, 32×32, 64×64 | the jump (`puff`) and the crash: dust and clods (white, tinted with the zone's `dust` color) and dizzy stars | 9–30, 5–10, 7–11 |
 | `pepe_cage.tga` | 128×128 | Pepe in his cage: the goal of the last chapter | 64×64 |
 | `feather.tga` | 64×64 | Pepe's feather: the goal of the other chapters | 34×34 |
+| `pearl.tga` | 64×64 | the pearl earned by filling up points (`scripts/story.py`), inside texts | as tall as the text, 10–26 |
 
 Murky is drawn in profile, facing right, by `scripts/murky-profile.py` (called from `build-assets.py`). The renderer turns every frame, and flips it when Murky moves left, with `SetTexCoord`; keep the outermost pixels transparent (`build-assets.py` clears them). To replace the art, keep the 10 Murky frames with the same names and poses: 4 run frames, rise/apex/fall, and 3 idle frames (2 breathing + blink).
 

@@ -43,9 +43,12 @@ local defaults = {
   guild = {},              -- guildmates' best games, by name (Core/Leaderboard.lua)
   friends = {},            -- friends' best games, by name
   -- guildName, installId are written by Social/Social.lua
+  -- newsSeen: the version whose news are not to be shown again by themselves (Game:AnnounceNews)
   -- betaCleared: the progress made on the betas was already deleted (Game:ClearBeta)
   -- High Scores: the HIGH_SCORES_MAX best games, best first
   -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
+  -- pearls: the scores were already converted to pearls (Game:ConvertScores); oldScore: the
+  -- one a High Score had before (story.oldBest: those of the chapters)
   scores = {},
   best = {
     score = 0,       -- best score and the stats of that game
@@ -126,10 +129,39 @@ function Game:ClearBeta(wasBeta)
   end
 end
 
-function Game:InitDB()
-  if type(MurkyJourneyDB) ~= "table" then
-    MurkyJourneyDB = {}
+-- Up to 1.0.2 a whelp doubled the whole score: the scores saved then are converted, once.
+function Game:ConvertScores()
+  local db, From = self.db, MJ.ScoreManager.FromDoubling
+  if db.pearls then
+    return
   end
+  db.pearls = true
+  if (tonumber(db.best.score) or 0) >= MJ.Config.PEARL_COST then
+    Print(L.PEARLS_CONVERTED)
+  end
+  for _, score in ipairs(db.scores) do
+    score.oldScore = score.score
+  end
+  for _, list in ipairs({ { db.best }, db.scores, db.guild, db.friends }) do
+    for _, record in pairs(list) do
+      if type(record) == "table" then
+        record.score = From(tonumber(record.score))
+      end
+    end
+  end
+  db.story.oldBest = {}
+  for chapter, score in pairs(db.story.best) do
+    db.story.oldBest[chapter] = score
+    db.story.best[chapter] = From(tonumber(score))
+  end
+end
+
+function Game:InitDB()
+  local version = API.AddonVersion()
+  if type(MurkyJourneyDB) ~= "table" then
+    MurkyJourneyDB = { newsSeen = version }        -- a new player has no news to read
+  end
+  self.newsDue = MurkyJourneyDB.newsSeen ~= version and MJ.NewsScreen.Has(version)
   CopyDefaults(MurkyJourneyDB, defaults)
   local db = MurkyJourneyDB
   -- up to dbVersion 4 every new player was saved with the Alliance skin, picked or not
@@ -140,6 +172,7 @@ function Game:InitDB()
   MurkyJourneyDB.dbVersion = defaults.dbVersion
   self.db = MurkyJourneyDB
   self:ClearBeta(wasBeta)
+  self:ConvertScores()
   self:ApplySkin()
 end
 
@@ -208,7 +241,7 @@ end
 -- engine event -> sound (Assets/sound_*.ogg); "target" and "land" are picked in PlayEventSound
 local SOUNDS = {
   hop = "jump", saved = "jump", whelp = "whelp", feather = "feather", spend = "spend",
-  save = "pepe", fall = "fall", gameover = "gameover", chapter = "chapter",
+  save = "pepe", fall = "fall", pearl = "pearl", gameover = "gameover", chapter = "chapter",
 }
 
 function Game:PlayEventSound(event)
@@ -232,6 +265,8 @@ function Game:OnEngineEvent(event, a, b)
     self.renderer:Popup("+" .. MJ.HUD.FormatShort(b), a.cx, a.y + 26)
   elseif event == "whelp" then
     self.renderer:Popup("x2!", a.x, a.y + 24, true)
+  elseif event == "pearl" then
+    self.renderer:Popup("+1 |T" .. API.Asset("pearl") .. ":0|t", a, b + 60, true)
   elseif event == "feather" or event == "spend" then
     self.renderer:FeatherEffect(a, b, event == "spend")
   elseif event == "hop" and self.engine.rescue then
@@ -359,6 +394,37 @@ function Game:ShowOptions()
   self.menu:ShowOptions()
 end
 
+-- What's new. alone: it opened by itself, and closing it closes the game window.
+function Game:ShowNews(alone)
+  self:Show()
+  if self.engine.state == "playing" then
+    self.engine:Pause()
+  end
+  self.newsAlone = alone
+  self.menu:ShowNews(self.db.newsSeen == API.AddonVersion())
+end
+
+function Game:CloseNews()
+  if self.newsAlone then
+    self:Hide()                -- (OnWindowHidden leaves the main menu for the next time)
+  else
+    self:ShowMainMenu()
+  end
+end
+
+function Game:SetNewsSeen(seen)
+  self.db.newsSeen = seen and API.AddonVersion() or nil
+end
+
+-- After an update, once per login: not in combat, on a flight or over the game.
+function Game:AnnounceNews()
+  if (InCombatLockdown and InCombatLockdown()) or API.OnTaxi() or (self.built and self.window.frame:IsShown()) then
+    C_Timer.After(5, function() self:AnnounceNews() end)
+  else
+    self:ShowNews(true)
+  end
+end
+
 -- Switches the skin (UI/Skins.lua): only colors and textures change.
 function Game:ApplySkin()
   local id = MJ.Skins.Choose(self.db.skin, self.db.story)
@@ -411,6 +477,9 @@ function Game:ToggleSidebar()
   w.folded = not w.folded
   if self.built then
     MJ.MainWindow.SetFolded(self.window, w.folded)
+    if self.menu.highScores:IsShown() then
+      self.menu:RefreshScores()        -- its columns follow the width
+    end
   end
 end
 
@@ -607,6 +676,9 @@ end
 
 function Game:OnWindowHidden()
   self:Pause()
+  if self.menu.news.frame:IsShown() then
+    self:ShowMainMenu()
+  end
 end
 
 function Game:Show()
@@ -729,6 +801,8 @@ SlashCmdList.MURKYJOURNEY = function(msg)
   elseif cmd == "options" then
     Game:Show()
     Game:ShowOptions()
+  elseif cmd == "changelog" or cmd == "news" then
+    Game:ShowNews()
   elseif cmd == "skin" then
     if MJ.Skins.Valid(arg) and MJ.Skins.IsLocked(arg, Game.db.story) then
       Print(L.SKIN_LOCKED:format(L[MJ.Skins.Get(arg).nameKey]))
@@ -798,6 +872,10 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
     Game:Pause()
   elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
     if Game.db then Game:CheckTaxi(event == "PLAYER_CONTROL_GAINED") end
+    if event == "PLAYER_ENTERING_WORLD" and Game.newsDue and C_Timer and C_Timer.After then
+      Game.newsDue = false
+      C_Timer.After(3, function() Game:AnnounceNews() end)
+    end
   elseif event ~= "ADDON_LOADED" then
     MJ.Social.OnEvent(event, arg1, ...)
   end
