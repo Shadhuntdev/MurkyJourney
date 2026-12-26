@@ -4,10 +4,12 @@
   pepe_up, pepe_down 128x128 Pepe volando, ala arriba / abajo (reducido a PAD, ver scripts/fall.py)
   pepe_cage         128x128  la jaula con Pepe: la meta del ultimo capitulo
   feather            64x64   la pluma de Pepe: la meta de los demas capitulos
+  pearl              64x64   la perla que se gana al juntar puntos
 
 Lo carga scripts/build-assets.py (no se ejecuta solo).
 """
 import importlib.util
+import math
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -113,6 +115,17 @@ def feather():
     return cv
 
 
+def pearl():
+    """La perla de la puntuacion: se ve a 10-26 px, asi que contorno grueso y un solo brillo."""
+    cv = Canvas(64, 64, 100, 100, ss=4)
+    ball = Ellipse(50, 50, 40, 40)
+    cv.fill(ball, (44, 36, 84), expand=7)
+    cv.fill(ball, lambda x, y: mix((255, 250, 252), (150, 138, 214), min(1.0, math.hypot(x - 36, y - 32) / 66.0)))
+    cv.fill(Ellipse(62, 68, 20, 13, -40), (255, 190, 222), alpha=0.45)      # reflejo rosado
+    cv.fill(Ellipse(36, 32, 13, 9, -40), (255, 255, 255))
+    return cv
+
+
 def jobs():
     return [("pepe", pepe), ("pepe_happy", lambda: pepe(True)), ("pepe_cage", cage),
-            ("pepe_up", lambda: pepe_fly("up")), ("pepe_down", lambda: pepe_fly("down")), ("feather", feather)]
+            ("pepe_up", lambda: pepe_fly("up")), ("pepe_down", lambda: pepe_fly("down")), ("feather", feather), ("pearl", pearl)]

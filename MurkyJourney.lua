@@ -46,6 +46,8 @@ local defaults = {
   -- betaCleared: the progress made on the betas was already deleted (Game:ClearBeta)
   -- High Scores: the HIGH_SCORES_MAX best games, best first
   -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
+  -- pearls: the scores were already converted to pearls (Game:ConvertScores); oldScore: the
+  -- one a High Score had before (story.oldBest: those of the chapters)
   scores = {},
   best = {
     score = 0,       -- best score and the stats of that game
@@ -126,6 +128,33 @@ function Game:ClearBeta(wasBeta)
   end
 end
 
+-- Up to 1.0.2 a whelp doubled the whole score: the scores saved then are converted, once.
+function Game:ConvertScores()
+  local db, From = self.db, MJ.ScoreManager.FromDoubling
+  if db.pearls then
+    return
+  end
+  db.pearls = true
+  if (tonumber(db.best.score) or 0) >= MJ.Config.PEARL_COST then
+    Print(L.PEARLS_CONVERTED)
+  end
+  for _, score in ipairs(db.scores) do
+    score.oldScore = score.score
+  end
+  for _, list in ipairs({ { db.best }, db.scores, db.guild, db.friends }) do
+    for _, record in pairs(list) do
+      if type(record) == "table" then
+        record.score = From(tonumber(record.score))
+      end
+    end
+  end
+  db.story.oldBest = {}
+  for chapter, score in pairs(db.story.best) do
+    db.story.oldBest[chapter] = score
+    db.story.best[chapter] = From(tonumber(score))
+  end
+end
+
 function Game:InitDB()
   if type(MurkyJourneyDB) ~= "table" then
     MurkyJourneyDB = {}
@@ -140,6 +169,7 @@ function Game:InitDB()
   MurkyJourneyDB.dbVersion = defaults.dbVersion
   self.db = MurkyJourneyDB
   self:ClearBeta(wasBeta)
+  self:ConvertScores()
   self:ApplySkin()
 end
 
@@ -208,7 +238,7 @@ end
 -- engine event -> sound (Assets/sound_*.ogg); "target" and "land" are picked in PlayEventSound
 local SOUNDS = {
   hop = "jump", saved = "jump", whelp = "whelp", feather = "feather", spend = "spend",
-  save = "pepe", fall = "fall", gameover = "gameover", chapter = "chapter",
+  save = "pepe", fall = "fall", pearl = "pearl", gameover = "gameover", chapter = "chapter",
 }
 
 function Game:PlayEventSound(event)
@@ -232,6 +262,8 @@ function Game:OnEngineEvent(event, a, b)
     self.renderer:Popup("+" .. MJ.HUD.FormatShort(b), a.cx, a.y + 26)
   elseif event == "whelp" then
     self.renderer:Popup("x2!", a.x, a.y + 24, true)
+  elseif event == "pearl" then
+    self.renderer:Popup("+1 |T" .. API.Asset("pearl") .. ":0|t", a, b + 60, true)
   elseif event == "feather" or event == "spend" then
     self.renderer:FeatherEffect(a, b, event == "spend")
   elseif event == "hop" and self.engine.rescue then
@@ -411,6 +443,9 @@ function Game:ToggleSidebar()
   w.folded = not w.folded
   if self.built then
     MJ.MainWindow.SetFolded(self.window, w.folded)
+    if self.menu.highScores:IsShown() then
+      self.menu:RefreshScores()        -- its columns follow the width
+    end
   end
 end
 

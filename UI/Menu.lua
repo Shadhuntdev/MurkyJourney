@@ -32,9 +32,11 @@ MJ.Menu = Menu
 
 local sin = math.sin
 local RESULTS_GROUND_GAP = 100   -- px of the field (the ground) left uncovered by the results screen
-local CARD_IN = 12               -- a card's margin inside the field
+local CARD_TOP = 22              -- room for a card's title ribbon
+local SHEET_IN = 10              -- the scoreboard's margin inside its card
 local SHEET_ROWS, SHEET_ROW_H = 10, 30
 
+-- alpha 1: opaque.
 local function Overlay(field, alpha)
   local f = CreateFrame("Frame", nil, field)
   f:SetAllPoints()
@@ -45,18 +47,26 @@ local function Overlay(field, alpha)
   API.SetColor(bg, 1, 1, 1, 1)
   Skins.Register(function(skin)
     local d = skin.dim
-    API.SetVerticalGradient(bg, { d[1], d[2], d[3], alpha * 0.8 }, { d[1], d[2], d[3], alpha })
+    API.SetVerticalGradient(bg, { d[1], d[2], d[3], alpha < 1 and alpha * 0.8 or 1 }, { d[1], d[2], d[3], alpha })
   end)
   f:Hide()
   return f
 end
 
--- A card (dialog) on an overlay: the skin's card panel with a title ribbon.
+-- An overlay as big as the window (MainWindow's full slot), whose card is all of it.
+local function FullOverlay(window)
+  local f = Overlay(window.full, 1)
+  f:SetScript("OnShow", function() MJ.MainWindow.SetCovered(window, true) end)
+  f:SetScript("OnHide", function() MJ.MainWindow.SetCovered(window, false) end)
+  return f
+end
+
+-- A card (dialog) on a full overlay: the skin's card panel with a title ribbon.
 local function Card(parent, title)
   local card = CreateFrame("Frame", nil, parent)
-  card:SetPoint("TOPLEFT", CARD_IN, -CARD_IN - 10)
-  card:SetPoint("BOTTOMRIGHT", -CARD_IN, CARD_IN)
-  Widgets.Panel(card, "card", { w = C.FIELD_W, h = C.FIELD_H })
+  card:SetPoint("TOPLEFT", 0, -CARD_TOP)
+  card:SetPoint("BOTTOMRIGHT")
+  Widgets.Panel(card, "card", { w = MJ.MainWindow.WINDOW_W, h = MJ.MainWindow.WINDOW_H })
   local ribbon = Widgets.Ribbon(card, title, 250, 42, 20)
   ribbon:SetFrameLevel(card:GetFrameLevel() + 5)
   Skins.Register(function(skin)
@@ -71,15 +81,17 @@ local function Card(parent, title)
   return card
 end
 
-Menu.Overlay, Menu.Card = Overlay, Card     -- also for UI/StoryScreens.lua
+Menu.Overlay, Menu.FullOverlay, Menu.Card = Overlay, FullOverlay, Card     -- also for UI/StoryScreens.lua
 
 -- Murky on the main menu: its size, alone and with Pepe on its head (smaller, so both fit)
 local ART, ART_PEPE = 150, 130
 
--- columns of the scoreboard rows: { x, width, justify } for each of the five cells
+-- columns of the scoreboard rows: { x, width, justify } for each of the five cells, on a sheet
+-- SHEET_W wide (the folded window); a wider one stretches them
+local SHEET_W = 576
 local COLS = {
-  me = { { 44, 70, "RIGHT" }, { 118, 68, "RIGHT" }, { 200, 144, "LEFT" }, { 346, 66, "RIGHT" }, { 418, 98, "RIGHT" } },
-  social = { { 44, 116, "LEFT" }, { 162, 66, "RIGHT" }, { 230, 62, "RIGHT" }, { 302, 114, "LEFT" }, { 418, 98, "RIGHT" } },
+  me = { { 42, 112, "RIGHT" }, { 160, 66, "RIGHT" }, { 242, 150, "LEFT" }, { 396, 66, "RIGHT" }, { 466, 98, "RIGHT" } },
+  social = { { 44, 118, "LEFT" }, { 164, 104, "RIGHT" }, { 272, 62, "RIGHT" }, { 348, 122, "LEFT" }, { 472, 92, "RIGHT" } },
 }
 
 -- game: controller with StartGame(chapter), Resume(), OnRestartClicked(), ShowMainMenu(), ShowStory(),
@@ -152,7 +164,7 @@ function Menu.Create(field, game)
   self.startRanks = ranks
 
   ---------------------------------------------------------------- scoreboard
-  local hs = Overlay(field, 0.7)
+  local hs = FullOverlay(game.window)
   self.highScores = hs
   local card = Card(hs, L.HIGH_SCORES)
 
@@ -162,13 +174,13 @@ function Menu.Create(field, game)
     local tab = Widgets.Tab(card, L[Boards.TAB_KEYS[scope]], tabW, 32, function()
       self:SelectScope(scope)
     end, 14)
-    tab:SetPoint("TOPLEFT", 14 + (i - 1) * (tabW + 6), -40)
+    tab:SetPoint("TOPLEFT", SHEET_IN + (i - 1) * (tabW + 6), -40)
     self.tabs[scope] = tab
   end
 
   local sheet = CreateFrame("Frame", nil, card)
-  sheet:SetPoint("TOPLEFT", 14, -72)
-  sheet:SetPoint("BOTTOMRIGHT", -14, 62)
+  sheet:SetPoint("TOPLEFT", SHEET_IN, -72)
+  sheet:SetPoint("BOTTOMRIGHT", -SHEET_IN, 62)
   Widgets.Panel(sheet, "sheet", { w = 530, h = 470 })
   self.sheet = sheet
 
@@ -212,6 +224,7 @@ function Menu.Create(field, game)
     row.badge:SetPoint("LEFT", bg, "LEFT", 8, 0)
     for k = 1, 5 do
       row[k] = Widgets.Text(sheet, k == 1 and 15 or 13, "sheetText")
+      row[k]:SetWordWrap(false)
     end
     self.hsRows[i] = row
   end
@@ -238,7 +251,7 @@ function Menu.Create(field, game)
   play:SetPoint("BOTTOMLEFT", card, "BOTTOM", 8, 16)
 
   ------------------------------------------------------------------- options
-  local opt = Overlay(field, 0.7)
+  local opt = FullOverlay(game.window)
   self.options = opt
   local ocard = Card(opt, L.OPTIONS)
 
@@ -378,7 +391,7 @@ local function RecordText(best)
   if not best or (best.score or 0) <= 0 then
     return L.NO_RECORD
   end
-  return L.RECORD_LINE:format(HUD.FormatShort(best.score), L.YARDS:format(best.height or 0))
+  return L.RECORD_LINE:format(HUD.FormatScore(best.score), L.YARDS:format(best.height or 0))
 end
 
 function Menu:HideAll()
@@ -435,6 +448,7 @@ function Menu:RefreshScores()
 
   -- heading and columns
   local cols = COLS[scope == "me" and "me" or "social"]
+  local stretch = (self.game.window.full:GetWidth() - 2 * SHEET_IN) / SHEET_W
   local heads
   if scope == "me" then
     self.sheetHead:SetText(L.SHEET_HEAD_ME)
@@ -449,8 +463,8 @@ function Menu:RefreshScores()
   for k, h in ipairs(self.colHeads) do
     local c = cols[k]
     h:ClearAllPoints()
-    h:SetPoint("TOPLEFT", self.sheet, "TOPLEFT", c[1], -38)
-    h:SetWidth(c[2])
+    h:SetPoint("TOPLEFT", self.sheet, "TOPLEFT", c[1] * stretch, -38)
+    h:SetWidth(c[2] * stretch)
     h:SetJustifyH(c[3])
     h:SetText(heads[k])
   end
@@ -465,8 +479,8 @@ function Menu:RefreshScores()
       local c = cols[k]
       local f = line[k]
       f:ClearAllPoints()
-      f:SetPoint("LEFT", line.bg, "LEFT", c[1] - 6, 0)
-      f:SetWidth(c[2])
+      f:SetPoint("LEFT", line.bg, "LEFT", c[1] * stretch - 6, 0)
+      f:SetWidth(c[2] * stretch)
       f:SetJustifyH(c[3])
     end
     if row then
@@ -561,7 +575,7 @@ function Menu:ShowStoryFail(results, chapter, goal)
   self.resultTitle:SetText(L.GAME_OVER)
   Widgets.SetRole(self.resultTitle, "title")
   self.resultArt:SetTexture(API.Asset("murky_fall"))
-  self.resultScore:SetText(HUD.FormatShort(results.score))
+  self.resultScore:SetText(HUD.FormatScore(results.score))
   local text = chapter == MJ.Story.COUNT and L.STORY_FAIL_CAGE or L.STORY_FAIL
   self.resultLines:SetText(text:format(goal - results.progress))
   self.resultBest:SetText(L.STORY_FAIL_HINT)
@@ -575,7 +589,7 @@ function Menu:ShowResults(results, isNewRecord, best, rank)
   self.resultTitle:SetText(isNewRecord and L.NEW_RECORD or L.GAME_OVER)
   Widgets.SetRole(self.resultTitle, isNewRecord and "gold" or "title")
   self.resultArt:SetTexture(API.Asset(isNewRecord and "murky_apex" or "murky_fall"))
-  self.resultScore:SetText(HUD.FormatShort(results.score))
+  self.resultScore:SetText(HUD.FormatScore(results.score))
   self.resultLines:SetText(L.RESULT_LINES:format(L.YARDS:format(results.height), results.targets, results.whelps))
   local bestText = RecordText(best)
   if best and best.bestHeight and best.bestHeight > 0 then

@@ -75,8 +75,8 @@ function Boards.Visible(rows, count)
   return out
 end
 
--- "48,210" style number.
-Boards.Number = function(n) return HUD.FormatShort(n or 0) end
+-- A score: "48,210", or its pearls and points.
+Boards.Number = function(n) return HUD.FormatScore(n or 0) end
 
 -- Our rank in the guild and friends lists, for the main menu ("Guild #4 of 9").
 function Boards.RankLine()

@@ -31,7 +31,7 @@ local function FormatNumber(n)
   return formatted
 end
 
--- Every score on screen goes through here: from 100,000 up, three significant digits and a
+-- Big numbers, shortened: from 100,000 up, three significant digits and a
 -- suffix (123K, 4.56M, 331B); past the last suffix, 1.48e+36.
 local function FormatShort(n)
   n = math.floor(n)
@@ -50,11 +50,22 @@ local function FormatShort(n)
 end
 HUD.FormatShort = FormatShort
 
+local function Pearls(n)
+  return ("|T%s:0|t×%d"):format(API.Asset("pearl"), n)
+end
+
+-- Every score on screen goes through here: its pearls, if any, and the points toward the next.
+function HUD.FormatScore(score)
+  local pearls, points = SM.Split(score)
+  return (pearls > 0 and Pearls(pearls) .. " " or "") .. FormatShort(points)
+end
+
 function HUD.Create(parent)
   local self = setmetatable({}, HUD)
   self.labels = {}
   self.values = {}
   self.cache = {}
+  self.names = { score = L.SCORE, best = L.BEST }
   local labels = {
     score = L.SCORE, height = L.HEIGHT, targets = L.TARGETS, whelps = L.WHELPS, best = L.BEST,
   }
@@ -110,9 +121,15 @@ end
 function HUD:Set(key, number, fmt)
   if self.cache[key] ~= number then
     self.cache[key] = number
-    local text = FormatShort(number)
+    local text
     if fmt then
       text = fmt:format(number)
+    elseif self.names[key] then           -- a score: its pearls take the place of the label
+      local pearls, points = SM.Split(number)
+      text = FormatShort(points)
+      self.labels[key]:SetText(pearls > 0 and Pearls(pearls) or self.names[key])
+    else
+      text = FormatShort(number)
     end
     self.values[key]:SetText(text)
     self:Fit(key)

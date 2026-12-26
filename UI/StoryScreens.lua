@@ -35,7 +35,8 @@ local TEAL = { 0.25, 0.83, 0.74 }
 local LOCKED = { 0.35, 0.35, 0.38 }
 local THUMB_W, THUMB_H = 134, 66
 local BOSS_W, BOSS_H = 264, 98
--- the map's chapters, { center x, top } in the card: the path climbs in rows of three
+local MAP_W, MAP_H = 556, 594
+-- the map's chapters, { center x, top } in the map: the path climbs in rows of three
 local NODES = {
   { 98, 412 }, { 278, 412 }, { 458, 412 }, { 458, 294 }, { 278, 294 }, { 98, 294 },
   { 98, 176 }, { 278, 176 }, { 458, 176 }, { 278, 42 },
@@ -96,7 +97,7 @@ function Screens.Create(field, game)
   local self = setmetatable({}, Screens)
   self.game = game
   self:CreateIntro(field)
-  self:CreateMap(field)
+  self:CreateMap(game.window)
   self:CreateCard(field)
   self:CreateDone(field)
   self:CreateEnd(field)
@@ -171,10 +172,14 @@ end
 
 ------------------------------------------------------------------------- map
 
-function Screens:CreateMap(field)
-  local f = MJ.Menu.Overlay(field, 0.7)
+function Screens:CreateMap(window)
+  local f = MJ.Menu.FullOverlay(window)
   self.map = f
-  local card = MJ.Menu.Card(f, L.STORY_TITLE)
+  local whole = MJ.Menu.Card(f, L.STORY_TITLE)
+  -- the map keeps its size, in the middle of the card
+  local card = CreateFrame("Frame", nil, whole)
+  card:SetSize(MAP_W, MAP_H)
+  card:SetPoint("CENTER")
 
   -- the path between the chapters
   local function line(x, y, w, h)
@@ -266,7 +271,7 @@ function Screens:RefreshMap()
   end
   self.playButton:SetLabel(L.PLAY_CHAPTER:format(self.picked))
   local best = save.best[self.picked]
-  self.mapBest:SetText(best and L.CHAPTER_BEST:format(HUD.FormatShort(best)) or "")
+  self.mapBest:SetText(best and L.CHAPTER_BEST:format(HUD.FormatScore(best)) or "")
 end
 
 ---------------------------------------------------------------- chapter card
@@ -370,7 +375,7 @@ end
 -- done: the highest chapter completed (a replay shows every feather found so far).
 function Screens:ShowDone(chapter, zone, results, isBest, done)
   self.doneChapter = chapter
-  self.doneLines:SetText(L.CHAPTER_DONE:format(chapter, HUD.FormatShort(results.score), results.whelps))
+  self.doneLines:SetText(L.CHAPTER_DONE:format(chapter, HUD.FormatScore(results.score), results.whelps))
   self.doneBest:SetText(isBest and L.CHAPTER_NEW_BEST:format(zone.name) or "")
   for i, t in ipairs(self.doneFeathers) do
     local k = i <= done and 1 or 0.2

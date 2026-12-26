@@ -30,7 +30,7 @@ MJ.Leaderboard = LB
 local TAB = "\t"
 local floor = math.floor
 
-LB.MAX_SCORE = 2 ^ 53    -- whelps double the score; above this Lua numbers lose digits
+LB.MAX_SCORE = 2 ^ 53    -- above this Lua numbers lose digits
 LB.MAX_HEIGHT = 1e7
 LB.FINAL_SINCE = 1798142023    -- when 1.0.0 came out: games before it were played on a beta
 

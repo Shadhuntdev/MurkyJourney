@@ -149,6 +149,7 @@ Methods.FontString = extend(Region, {
   -- a rough width: half the font size per character
   GetStringWidth = function(s) return #(s._text or "") * (s._fontSize or 12) * 0.5 end,
   SetTextColor = function() end,
+  SetWordWrap = function(s, on) s._wrap = on end,
   SetShadowOffset = function() end,
   SetShadowColor = function() end,
   SetText = function(s, t) s._text = t end,
@@ -318,6 +319,11 @@ local function FireEvent(event, ...)
       f._scripts.OnEvent(f, event, ...)
     end
   end
+end
+
+-- A score with pearls, as shown.
+local function Pearly(pearls, points)
+  return "|TInterface\\AddOns\\MurkyJourney\\Assets\\pearl:0|t×" .. pearls .. " " .. points
 end
 
 -- A record as a player with our version sends it (the version is the 8th field).
@@ -1010,6 +1016,37 @@ do
     "the arrow folds the sidebar away")
   window.foldButton._scripts.OnClick(window.foldButton)
   check(window.side:IsShown() and not MurkyJourneyDB.window.folded, "and back")
+  do  -- the scoreboard, the options and the story map are as big as the window
+    local MW, line = MJ.MainWindow, menu.hsRows[1]
+    local function Fits()
+      local right = 0
+      for k = 1, 5 do
+        local x = line[k]._points.LEFT[3]
+        if x < right then return false end
+        right = x + line[k]._w
+      end
+      return right <= window.full._w - 20
+    end
+    for _, scope in ipairs({ "me", "guild" }) do
+      Game:ShowHighScores(scope)
+      check(window.full._w == MW.WINDOW_W - 32 and not window.side:IsShown() and Fits(), "a wide scoreboard: " .. scope)
+      local wide = line[1]._w
+      window.foldButton._scripts.OnClick(window.foldButton)
+      check(window.full._w == MW.WINDOW_W_FOLDED - 32 and line[1]._w < wide and Fits(), "folding narrows it: " .. scope)
+      window.foldButton._scripts.OnClick(window.foldButton)
+      check(line[1]._w == wide and not window.side:IsShown(), "and back, over the sidebar: " .. scope)
+    end
+    check(line[1]._wrap == false, "a score never takes two lines")
+    Game:ShowOptions()
+    check(not window.side:IsShown(), "the options cover the sidebar")
+    menu:HideAll()
+    menu.story:ShowMap({ done = 0, best = {}, seen = true })
+    check(not window.side:IsShown(), "and so does the story map")
+    menu:HideAll()
+    check(window.side:IsShown(), "closing them brings it back")
+    Game:ShowMainMenu()
+    check(window.side:IsShown() and menu.start:IsShown(), "the main menu stays on the field")
+  end
 
   -- every skin: textures on disk, nothing created when switching
   local count = { frames = created.frames, textures = created.textures, fontstrings = created.fontstrings }
@@ -1078,7 +1115,7 @@ do
   check(Sent("^R$", "GUILD") and Sent("^B\t" .. own.score .. "\t", "GUILD"), "login: request and best sent to the guild")
   local mine = Sent("^B\t", "GUILD")
   local f = LB.Split(mine.text)
-  check(f[4] == own.zone and f[5] == "HUNTER" and LB.ValidId(f[7]) and f[8] == "9.9.9", "our record carries zone, class, install id and version")
+  check(f[4] == own.zone and f[5] == "HUNTER" and LB.ValidId(f[7]) and f[8] == "9.9.9" and f[9] == "2", "our record carries zone, class, install id, version and scoring rules")
 
   -- records from guildmates
   Msg("B\t71330\t688\tungoro\tHUNTER\t1799000000\tabcdef123", "GUILD", "Ramaseca-Realm")
@@ -1124,24 +1161,24 @@ do
   do
     -- big scores are shortened in every tab: in full they don't fit their column
     local social, real, scores = MJ.Social.Rows, menu.scope, db.scores
-    local big = { rank = 1, name = "Shad Hunt", score = 71905512345, height = 1094, zone = "onyxia", date = 1 }
+    local big = { rank = 1, name = "Shad Hunt", score = 13562300, height = 1094, zone = "onyxia", date = 1 }
     MJ.Social.Rows = function() return { big } end
     menu:RefreshScores()
-    check(menu.hsRows[1][2]._text == "71.9B", "a big score is shortened in the guild tab")
+    check(menu.hsRows[1][2]._text == Pearly(7, "1.31M"), "a big score is shortened in the guild tab")
     MJ.Social.Rows = social
     db.scores = { big }
     menu:SelectScope("me")
-    check(menu.hsRows[1][1]._text == "71.9B", "and in the personal tab")
+    check(menu.hsRows[1][1]._text == Pearly(7, "1.31M"), "and in the personal tab")
     db.scores = scores
     menu:SelectScope(real)
   end
   check(MJ.HUD.FormatShort(1484411018057029779456) == "1.48Sx" and MJ.HUD.FormatShort(9.996e35) == "1.00e+36"
     and MJ.HUD.FormatShort(1.484e40) == "1.48e+40", "huge scores stay short, also past the last suffix")
   do  -- every screen with a score shortens it, and the zone name leaves room for their titles
-    local menu, story, big = Game.menu, Game.menu.story, 1484411018057029779456
+    local menu, story, big = Game.menu, Game.menu.story, 87812300
     local results = { score = big, height = 2282, targets = 513, whelps = 57, progress = 3 }
     local label = Game.renderer.zoneLabel
-    local function Short(fs) return fs._text:find("1.48Sx", 1, true) and not fs._text:find("1,484", 1, true) end
+    local function Short(fs) return fs._text:find(Pearly(23, "1.56M"), 1, true) end
     menu:ShowResults(results, true, { score = big, height = 2282 }, 1)
     Frame(Game.window.frame, 1 / 60)
     check(Short(menu.resultScore) and Short(menu.resultBest), "the results shorten the score and the record")
@@ -1162,6 +1199,18 @@ do
     Game:ShowMainMenu()
   end
   check(MJ.HUD.FormatShort(99999) == "99,999" and MJ.HUD.FormatShort(100000) == "100K" and MJ.HUD.FormatShort(999999) == "1.00M" and MJ.HUD.FormatShort(4567890) == "4.57M" and MJ.HUD.FormatShort(330766987500) == "331B" and MJ.HUD.FormatShort(3971440) == "3.97M", "slots abbreviate big numbers")
+  do  -- the score bar: the pearls take the place of the label
+    local hud = Game.hud
+    hud:Set("score", 87812300)
+    check(hud.labels.score._text .. " " .. hud.values.score._text == Pearly(23, "1.56M"), "pearls in the score bar")
+    hud:Set("score", 999999)
+    check(hud.labels.score._text == MJ.L.SCORE and hud.values.score._text == "1.00M", "and the label is back without them")
+    local popup, shown = Game.renderer.Popup
+    Game.renderer.Popup = function(_, text) shown = text end
+    Game:OnEngineEvent("pearl", 100, 200)
+    Game.renderer.Popup = popup
+    check(shown and shown:find("pearl", 1, true) and io.open("Assets/pearl.tga", "rb"), "a new pearl is announced")
+  end
   do  -- a long value shrinks to fit beside its label, a short one keeps the full size
     local hud = Game.hud
     hud:Set("height", 123456, "%d yd")
@@ -1269,13 +1318,13 @@ do
     Game.engine.score.targets = i
     Game:PlayEventSound("target")
   end
-  for _, e in ipairs({ "whelp", "feather", "spend", "save", "saved", "fall", "land", "gameover", "chapter", "pause" }) do
+  for _, e in ipairs({ "whelp", "feather", "spend", "pearl", "save", "saved", "fall", "land", "gameover", "chapter", "pause" }) do
     Game:PlayEventSound(e)
   end
   Game.engine.rescue = true
   Game:PlayEventSound("land")
   Game.engine.rescue = false
-  check(table.concat(played, " ") == "target1 target2 target3 target1 whelp feather spend pepe jump fall crash gameover chapter pepe",
+  check(table.concat(played, " ") == "target1 target2 target3 target1 whelp feather spend pearl pepe jump fall crash gameover chapter pepe",
     "each event has its sound: " .. table.concat(played, " "))
   check(next(missingAssets) == nil, "every sound is on disk")
   played = {}
@@ -1897,6 +1946,23 @@ do
   local new, old = "B\t200\t20\telwynn\tMAGE\t1799000000\t\t", "B\t200\t20\telwynn\tMAGE\t1798000000\t\t"
   check(Received(new .. "1.0.0") and Received(new .. "1.0.2"), "records from any final version count")
   check(not Received(new .. "0.7.0-beta") and not Received(new) and not Received(old .. "1.0.0"), "those made on a beta don't")
+  -- the scores of 1.0.2 (a whelp doubled everything) become pearls, once
+  local huge, now = 1.48441101805703e21, 1799000000
+  local saved = Saved(now, { betaCleared = true, story = { done = 2, best = { 547720, huge }, seen = true } })
+  saved.best.score, saved.scores[1].score, saved.guild.New.score = huge, huge, huge
+  local db = Load("1.1.0", saved)
+  local score = db.best.score
+  check(MJ.ScoreManager.Split(score) == 23 and db.scores[1].score == score and db.guild.New.score == score
+    and db.story.best[1] == 547720 and db.story.best[2] == score, "old scores are converted everywhere")
+  check(db.scores[1].oldScore == huge and db.story.oldBest[2] == huge and _G.__lastChat == MJ.L.PEARLS_CONVERTED, "the old ones are kept, and it says so")
+  Load("1.1.1", db)
+  check(db.best.score == score and db.scores[1].oldScore == huge and not _G.__lastChat, "only once")
+  local function Got(text) return Received(text) and MurkyJourneyDB.guild.Glubglub.score end
+  local wire = "B\t%.0f\t20\telwynn\tMAGE\t1799000000\t\t"
+  check(Got(wire:format(huge) .. "1.0.2") == score, "a record from 1.0.2 is converted, however big")
+  check(Got(wire:format(score) .. "1.1.0\t2") == score, "one from now is not")
+  check(not Got(wire:format(huge) .. "1.1.0\t2") and not Got("B\tnan\t20\telwynn\tMAGE\t1799000000\t\t1.0.2")
+    and not Got("B\t1e999\t20\telwynn\tMAGE\t1799000000\t\t1.0.2") and not Got("B\tx\t20\telwynn\tMAGE\t1799000000\t\t1.0.2"), "bad scores are refused")
   addonVersion = "9.9.9"
 end
 

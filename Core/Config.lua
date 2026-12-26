@@ -182,6 +182,8 @@ MJ.Config = {
   -- Score
   HIGH_SCORES_MAX = 10,      -- games kept in the High Scores list
   TARGET_POINTS_STEP = 10,   -- the n-th target is worth n * 10 points (like the original)
+  PEARL_COST = 1000000,      -- points of the first pearl
+  PEARL_COST_STEP = 250000,  -- each pearl costs this much more than the one before
   HEIGHT_UNIT = 32,        -- world pixels per displayed "yard"
 
   -- Murky animation

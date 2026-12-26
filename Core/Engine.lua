@@ -43,6 +43,7 @@
       "land"                      ...and crashes there, or Pepe catches it
       "target",  target, points       a target was hit
       "whelp",  whelp, newScore     a whelp was caught (x2)
+      "pearl", x, y               the points of the last target or whelp completed a pearl
       "pause" / "resume"
       "gameover", results         results = ScoreManager.Results(...)
       "chapter", results          story mode: the goal was reached
@@ -314,7 +315,7 @@ function Engine:Step(dt)
       self:Bounce(self:BounceSpeed(m.y, b.y + C.SIBLING_DY), self.rng() < C.JUMP_FLIP_CHANCE)
       self.lastTargetY = b.y
       if b.path > self.progress then self.progress = b.path end
-      local points = SM.AddTarget(sm)
+      local points, pearl = SM.AddTarget(sm)
       if not self.chapter and sm.targets % self:ZoneTargets() == 0 then
         self.zoneY[#self.zoneY + 1] = m.y
       end
@@ -322,6 +323,7 @@ function Engine:Step(dt)
         self:PlaceFeather(b.y + C.SIBLING_DY)
       end
       self:Emit("target", b, points)
+      if pearl then self:Emit("pearl", m.x, m.y) end
       if b.goal then
         SM.UpdateHeight(sm, m.y - ground)
         self:Finish("won", "chapter")
@@ -339,8 +341,9 @@ function Engine:Step(dt)
       b.state = "hit"
       b.t = 0
       self:Bounce(self:BounceSpeed(m.y, m.y), true)
-      local newScore = SM.ApplyWhelp(sm)
+      local newScore, pearl = SM.ApplyWhelp(sm)
       self:Emit("whelp", b, newScore)
+      if pearl then self:Emit("pearl", m.x, m.y) end
       break
     end
   end

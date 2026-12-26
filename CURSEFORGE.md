@@ -61,7 +61,8 @@ Perfect for queue times, flight paths, or waiting for the raid to fill.
 - Move the **mouse** left and right: Murky runs and follows your cursor. No keys needed.
 - Touch a **target** to bounce higher. Each target is worth more than the last (10, 20, 30… points).
 - Every bounce is just enough to reach the second target above, so you can skip one, but never two.
-- Catch a **whelp** (a baby dragon flying across the sky) to **double your score**.
+- Catch a **whelp** (a baby dragon flying across the sky) to **double your points**.
+- Fill up your points to earn **pearls**: the first takes a million points, and each one costs a bit more.
 - Miss the targets and Murky falls all the way back to the ground. Game over!
 - The higher you climb, the smaller, farther apart and wobblier the targets get.
 - Every 50 targets you reach a new **zone**. Your faction picks the route: Elwynn Forest, Westfall and Duskwood for the Alliance, Durotar, The Barrens and Thousand Needles for the Horde, then Stranglethorn Vale, Tanaris, Un'Goro Crater, Burning Steppes, Winterspring, the Eastern Plaguelands and Onyxia's Lair.
