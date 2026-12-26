@@ -7,6 +7,9 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- For development: `scripts/play.py` plays the game in a desktop window, without WoW.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

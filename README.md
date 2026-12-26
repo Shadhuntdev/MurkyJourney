@@ -150,10 +150,12 @@ MurkyJourney/
 │   ├── mounts.py             the gryphon and wind rider of the flight bar
 │   ├── build-sounds.py       exports the sound effects from the trailer's synthesizer (Chrome, ffmpeg)
 │   ├── deploy.ps1            copies the addon into the Retail and Forever AddOns folders
+│   ├── play.py / play.lua    plays the game in a desktop window, without WoW (pygame)
 │   └── run-tests.py          runs tests/*.lua with an embedded Lua 5.1 (lupa)
 ├── tests/
 │   ├── core_test.lua         engine tests (reachability, difficulty, FPS independence…)
-│   └── addon_test.lua        whole addon on a mocked WoW API
+│   ├── addon_test.lua        whole addon on a mocked WoW API
+│   └── play_test.lua         the desktop player's Lua side, played by a bot
 ├── .github/workflows/release.yml  packages and uploads a release when a vX.Y.Z tag is pushed
 ├── build.bat / buildRelease.ps1   local zip build into dist/
 ├── CHANGELOG.md              changes (Keep a Changelog)
@@ -181,6 +183,8 @@ python scripts/build-assets.py --preview   # regenerate Assets/*.tga (+ Images/a
 python scripts/build-sounds.py             # regenerate Assets/sound_*.ogg (needs Chrome and ffmpeg)
 pip install lupa
 python scripts/run-tests.py                # Lua 5.1 tests
+pip install pygame
+python scripts/play.py                     # play without WoW (buttons under the field change the mode; R reloads the .lua files)
 build.bat                                  # dist/MurkyJourney-<version>.zip
 powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1   # copy to the Retail and Forever AddOns folders
 ```
