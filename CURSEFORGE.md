@@ -103,6 +103,7 @@ Don't want to share? Turn it off in **Options**, or with `/murky share guild off
 | `/murky share guild off` | Stop or start sharing (`guild` or `friends`, `on` or `off`) |
 | `/murky minimap` | Show or hide the minimap button |
 | `/murky center` | Move the window back to the center |
+| `/murky changelog` | Show what's new in the last versions |
 | `/murky resetrecord` | Delete your record and High Scores |
 | `/murky resetstory` | Start the story from the beginning |
 

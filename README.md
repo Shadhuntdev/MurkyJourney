@@ -73,6 +73,7 @@ To install from this repository without building, copy the whole folder. Only `M
 | `/murkyjourney skin classic` | Skin: `alliance`, `horde`, `violet`, `dragon` or `classic` |
 | `/murkyjourney share guild off` | Stop (or `on`: start) sharing your best game with the guild (`guild`) or friends (`friends`) |
 | `/murkyjourney flight off` | Don't open the game on takeoff (`on`: open it, the default) |
+| `/murkyjourney changelog` | Show what's new in the last versions |
 | `/murkyjourney resetrecord` | Delete your record and the High Scores |
 | `/murkyjourney resetstory` | Start the story from the beginning (drops the game in progress; the record and High Scores stay) |
 
@@ -103,6 +104,7 @@ MurkyJourney/
 ├── MurkyJourney.toc            manifest (Retail + Forever)
 ├── MurkyJourney.lua            entry point: SavedVariables, slash commands, the single OnUpdate
 ├── Locales.lua               English / Spanish strings
+├── News.lua                  what the What's New window says of each version
 ├── Compatibility/
 │   ├── ClientDetection.lua   detects the client flavor (retail, forever, classic…)
 │   └── API.lua               wrappers for APIs that differ between clients
@@ -132,6 +134,7 @@ MurkyJourney/
 │   ├── GameRenderer.lua      texture pools, parallax, snow, zone cross-fade, animations
 │   ├── Menu.lua              main menu, scoreboard tabs, options, pause and results screens
 │   ├── StoryScreens.lua      story mode: introduction, map, chapter card, chapter done, ending
+│   ├── NewsScreen.lua        the What's New window (News.lua)
 │   ├── MinimapButton.lua     the logo button on the minimap edge
 │   └── OptionsPanel.lua      the page in the game's Options → AddOns
 ├── Assets/                   original sprites (32-bit TGA) and sounds (OGG), see Assets/README.md

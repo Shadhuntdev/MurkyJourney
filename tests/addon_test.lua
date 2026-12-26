@@ -149,6 +149,11 @@ Methods.FontString = extend(Region, {
   -- a rough width: half the font size per character
   GetStringWidth = function(s) return #(s._text or "") * (s._fontSize or 12) * 0.5 end,
   SetTextColor = function() end,
+  -- a rough height: the lines its width breaks it into
+  GetStringHeight = function(s)
+    local size = s._fontSize or 12
+    return math.max(1, math.ceil(#(s._text or "") * size * 0.5 / math.max(1, s._w))) * (size + 3)
+  end,
   SetWordWrap = function(s, on) s._wrap = on end,
   SetShadowOffset = function() end,
   SetShadowColor = function() end,
@@ -203,6 +208,11 @@ Methods.Frame = extend(Region, {
   end,
 })
 Methods.Button = extend(Methods.Frame, {})
+Methods.ScrollFrame = extend(Methods.Frame, {
+  SetScrollChild = function(s, child) s._child = child end,
+  EnableMouseWheel = function() end,
+  SetVerticalScroll = function(s, v) s._scroll = v end,
+})
 Methods.CheckButton = extend(Methods.Button, {
   SetChecked = function(s, v) s._checked = v and true or false end,
   GetChecked = function(s) return s._checked end,
@@ -1964,6 +1974,85 @@ do
   check(not Got(wire:format(huge) .. "1.1.0\t2") and not Got("B\tnan\t20\telwynn\tMAGE\t1799000000\t\t1.0.2")
     and not Got("B\t1e999\t20\telwynn\tMAGE\t1799000000\t\t1.0.2") and not Got("B\tx\t20\telwynn\tMAGE\t1799000000\t\t1.0.2"), "bad scores are refused")
   addonVersion = "9.9.9"
+end
+
+-- What's new: after an update, until it is ticked
+do
+  local tocVersion
+  for line in io.lines(ADDON .. ".toc") do
+    tocVersion = tocVersion or line:match("^## Version: (%S+)")
+  end
+  local function Load(version, db)
+    addonVersion, timers, _G.MurkyJourneyDB = version, {}, db
+    MJ = LoadAddon(120107)
+    FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    return MJ.Game
+  end
+  local function Open(game) return game.built and game.window.frame:IsShown() and game.menu.news.frame:IsShown() or false end
+  local function Old() return { dbVersion = 5, betaCleared = true, pearls = true, best = { score = 500 }, story = { done = 2, seen = true } } end
+
+  local game = Load(tocVersion, nil)
+  Advance(10)
+  check(not Open(game) and MurkyJourneyDB.newsSeen == tocVersion, "a new player sees no news")
+
+  local entry
+  for i, e in ipairs(MJ.News) do
+    if e.version == tocVersion then entry = e end
+    check(#e.en > 0 and #e.en == #e.es, "news in both languages: " .. e.version)
+    check(i == 1 or e.date, "only the next version has no date: " .. e.version)
+  end
+  check(entry and entry.date and MJ.NewsScreen.Has(tocVersion), "the TOC's version has its news, with a date (News.lua)")
+
+  game = Load(tocVersion, Old())
+  check(not Open(game), "not right at the login")
+  inCombat = true
+  Advance(4)
+  check(not Open(game), "nor in combat")
+  inCombat = false
+  Advance(5)
+  check(Open(game), "but after it, with no version seen yet")
+  local news, shown = game.menu.news, 0
+  for _, t in ipairs(news.texts) do
+    if t[1]._text:find("^Version ") then shown = shown + 1 end
+  end
+  check(shown == math.min(3, #MJ.News), "only the last three versions (" .. shown .. ")")
+  check(not news.check:GetChecked() and MurkyJourneyDB.best.score == 500 and MurkyJourneyDB.story.done == 2, "nothing else changes")
+  -- it scrolls when it doesn't fit, and only as far as its end
+  local full = game.window.full
+  local h = full._h
+  full:SetHeight(300)
+  news:Layout()
+  check(news.range > 0 and news.more:IsShown(), "more news below")
+  for _ = 1, 100 do news.scroll._scripts.OnMouseWheel(news.scroll, -1) end
+  check(news.scroll._scroll == news.range and not news.more:IsShown(), "down to the end")
+  for _ = 1, 100 do news.scroll._scripts.OnMouseWheel(news.scroll, 1) end
+  check(news.scroll._scroll == 0, "and back to the top")
+  full:SetHeight(h)
+  news.closeButton._scripts.OnClick(news.closeButton)
+  check(not game.window.frame:IsShown(), "closing it closes the window it opened")
+  game:Show()
+  check(game.menu.start:IsShown() and not Open(game), "and the game opens on the main menu")
+  game:ShowOptions()
+  game.menu.newsButton._scripts.OnClick(game.menu.newsButton)
+  check(Open(game), "it opens from the options")
+  news.check:SetChecked(true)
+  news.check._scripts.OnClick(news.check)
+  news.closeButton._scripts.OnClick(news.closeButton)
+  check(game.window.frame:IsShown() and game.menu.start:IsShown(), "and closing it there goes to the main menu")
+
+  game = Load(tocVersion, MurkyJourneyDB)
+  Advance(10)
+  check(not Open(game), "once ticked it does not come back")
+  SlashCmdList.MURKYJOURNEY("changelog")
+  check(Open(game) and game.menu.news.check:GetChecked(), "but the command opens it")
+  local db = Old()
+  db.newsSeen = "0.0.1"
+  game = Load(tocVersion, db)
+  Advance(10)
+  check(Open(game), "until the next update")
+  game = Load("9.9.9", Old())
+  Advance(10)
+  check(not Open(game), "a version with no news opens nothing")
 end
 
 -- A release has no test mode: no check button, and off even if a beta left it on ------

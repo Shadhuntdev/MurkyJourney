@@ -43,6 +43,7 @@ local defaults = {
   guild = {},              -- guildmates' best games, by name (Core/Leaderboard.lua)
   friends = {},            -- friends' best games, by name
   -- guildName, installId are written by Social/Social.lua
+  -- newsSeen: the version whose news are not to be shown again by themselves (Game:AnnounceNews)
   -- betaCleared: the progress made on the betas was already deleted (Game:ClearBeta)
   -- High Scores: the HIGH_SCORES_MAX best games, best first
   -- ({ score, height, targets, whelps, zone, date }, see ScoreManager.AddHighScore)
@@ -156,9 +157,11 @@ function Game:ConvertScores()
 end
 
 function Game:InitDB()
+  local version = API.AddonVersion()
   if type(MurkyJourneyDB) ~= "table" then
-    MurkyJourneyDB = {}
+    MurkyJourneyDB = { newsSeen = version }        -- a new player has no news to read
   end
+  self.newsDue = MurkyJourneyDB.newsSeen ~= version and MJ.NewsScreen.Has(version)
   CopyDefaults(MurkyJourneyDB, defaults)
   local db = MurkyJourneyDB
   -- up to dbVersion 4 every new player was saved with the Alliance skin, picked or not
@@ -389,6 +392,37 @@ function Game:ShowOptions()
     self.engine:Pause()
   end
   self.menu:ShowOptions()
+end
+
+-- What's new. alone: it opened by itself, and closing it closes the game window.
+function Game:ShowNews(alone)
+  self:Show()
+  if self.engine.state == "playing" then
+    self.engine:Pause()
+  end
+  self.newsAlone = alone
+  self.menu:ShowNews(self.db.newsSeen == API.AddonVersion())
+end
+
+function Game:CloseNews()
+  if self.newsAlone then
+    self:Hide()                -- (OnWindowHidden leaves the main menu for the next time)
+  else
+    self:ShowMainMenu()
+  end
+end
+
+function Game:SetNewsSeen(seen)
+  self.db.newsSeen = seen and API.AddonVersion() or nil
+end
+
+-- After an update, once per login: not in combat, on a flight or over the game.
+function Game:AnnounceNews()
+  if (InCombatLockdown and InCombatLockdown()) or API.OnTaxi() or (self.built and self.window.frame:IsShown()) then
+    C_Timer.After(5, function() self:AnnounceNews() end)
+  else
+    self:ShowNews(true)
+  end
 end
 
 -- Switches the skin (UI/Skins.lua): only colors and textures change.
@@ -642,6 +676,9 @@ end
 
 function Game:OnWindowHidden()
   self:Pause()
+  if self.menu.news.frame:IsShown() then
+    self:ShowMainMenu()
+  end
 end
 
 function Game:Show()
@@ -764,6 +801,8 @@ SlashCmdList.MURKYJOURNEY = function(msg)
   elseif cmd == "options" then
     Game:Show()
     Game:ShowOptions()
+  elseif cmd == "changelog" or cmd == "news" then
+    Game:ShowNews()
   elseif cmd == "skin" then
     if MJ.Skins.Valid(arg) and MJ.Skins.IsLocked(arg, Game.db.story) then
       Print(L.SKIN_LOCKED:format(L[MJ.Skins.Get(arg).nameKey]))
@@ -833,6 +872,10 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
     Game:Pause()
   elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
     if Game.db then Game:CheckTaxi(event == "PLAYER_CONTROL_GAINED") end
+    if event == "PLAYER_ENTERING_WORLD" and Game.newsDue and C_Timer and C_Timer.After then
+      Game.newsDue = false
+      C_Timer.After(3, function() Game:AnnounceNews() end)
+    end
   elseif event ~= "ADDON_LOADED" then
     MJ.Social.OnEvent(event, arg1, ...)
   end

@@ -7,8 +7,11 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-25
+
 ### Added
 - **Pearls.** Fill up your points and you earn a pearl, with its own sound; the points left over count toward the next one. The first pearl takes 1,000,000 points and each one costs 250,000 more. Lists rank by pearls first, then by points.
+- **What's New window** after each update, with the changes of the last three versions in English and Spanish. Tick the box to hide it until the next update; open it again from Options or with `/murky changelog`.
 
 ### Changed
 - **A whelp doubles the points toward your next pearl**, not your whole score, so scores no longer grow into numbers nobody can read. Every score shows its pearls and shortened points.

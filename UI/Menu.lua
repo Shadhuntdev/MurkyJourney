@@ -81,6 +81,7 @@ local function Card(parent, title)
   return card
 end
 
+Menu.CARD_TOP = CARD_TOP
 Menu.Overlay, Menu.FullOverlay, Menu.Card = Overlay, FullOverlay, Card     -- also for UI/StoryScreens.lua
 
 -- Murky on the main menu: its size, alone and with Pepe on its head (smaller, so both fit)
@@ -309,6 +310,9 @@ function Menu.Create(field, game)
   shareHelp:SetSpacing(3)
   shareHelp:SetText(L.SHARE_HELP)
 
+  self.newsButton = Widgets.Button(ocard, L.NEWS, 300, 30, function() game:ShowNews() end, 14)
+  self.newsButton:SetPoint("TOP", 0, -550)
+
   local oback = Widgets.Button(ocard, L.BACK, 180, 36, function() game:ShowMainMenu() end, 16)
   oback:SetPoint("BOTTOM", 0, 16)
 
@@ -378,6 +382,7 @@ function Menu.Create(field, game)
   self.resultRestart, self.resultBack = rRestart, rMenu
 
   self.story = MJ.StoryScreens.Create(field, game)
+  self.news = MJ.NewsScreen.Create(game)
 
   -- a skin change redraws what is open
   Skins.Register(function()
@@ -401,6 +406,7 @@ function Menu:HideAll()
   self.pause:Hide()
   self.results:Hide()
   self.story:HideAll()
+  self.news.frame:Hide()
 end
 
 -- canContinue: a run is paused and Continue can resume it.
@@ -532,6 +538,12 @@ function Menu:ShowOptions()
   self:HideAll()
   self.options:Show()
   self:RefreshOptions()
+end
+
+-- seen: not to be shown again by itself for this version.
+function Menu:ShowNews(seen)
+  self:HideAll()
+  self.news:Show(seen)
 end
 
 function Menu:RefreshOptions()
