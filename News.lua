@@ -11,7 +11,7 @@ local _, MJ = ...
 
 MJ.News = {
   {
-    version = "1.1.1",
+    version = "1.1.1", date = "2026-12-27",
     en = {
       "Share ETA now works on routes you fly for the first time: your group gets the approximate time.",
     },
