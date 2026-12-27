@@ -11,6 +11,15 @@ local _, MJ = ...
 
 MJ.News = {
   {
+    version = "1.1.1",
+    en = {
+      "Share ETA now works on routes you fly for the first time: your group gets the approximate time.",
+    },
+    es = {
+      "Avisar ETA ya funciona en las rutas que vuelas por primera vez: tu grupo recibe el tiempo aproximado.",
+    },
+  },
+  {
     version = "1.1.0", date = "2026-12-25",
     en = {
       "Pearls! Fill up your points to earn one. The first takes a million points, and each one costs a bit more.",

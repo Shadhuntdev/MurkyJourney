@@ -41,7 +41,7 @@ Hiding the window (with the close button, `Escape` or `/murkyjourney hide`) or e
 
 ### On a flight
 
-When you take a flight the game opens by itself, just as you left it (a run in progress waits on the pause screen). A bar under the play field shows the route, a gryphon (Alliance) or a wind rider (Horde) flying along it, and the time left. WoW does not say how long a flight takes, so the first time you fly a route the bar shows "New route" and times it; from then on it knows. Next to the bar, **Share ETA** tells your party or raid when you arrive. If you ask to land at the next stop (the leave-vehicle button during the flight), the bar, the time left and the ETA switch to that stop. On landing the bar goes away and a running game pauses.
+When you take a flight the game opens by itself, just as you left it (a run in progress waits on the pause screen). A bar under the play field shows the route, a gryphon (Alliance) or a wind rider (Horde) flying along it, and the time left. WoW does not say how long a flight takes, so the first time you fly a route the bar shows "New route" and times it; from then on it knows. Next to the bar, **Share ETA** tells your party or raid when you arrive (approximately, on a route you have not flown before). If you ask to land at the next stop (the leave-vehicle button during the flight), the bar, the time left and the ETA switch to that stop. On landing the bar goes away and a running game pauses.
 
 Turn this off in **Options → AddOns → Murky's Journey** ("Open the game when you take a flight") or with `/murkyjourney flight off`.
 

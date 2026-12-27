@@ -1568,8 +1568,11 @@ do
   Advance(30)
   Frame(win, 1 / 60)
   check(math.abs(bar.fill:GetWidth() - (bar.barW - 8) * 0.25) < 0.01, "the fill follows the distance flown")
-  check(bar.eta._text == L.FLIGHT_ETA_ABOUT:format("1:30") and bar.button._alpha == 0.4,
-    "approximate time left; an estimate is not shared")
+  check(bar.eta._text == L.FLIGHT_ETA_ABOUT:format("1:30") and bar.button._alpha == 1,
+    "approximate time left, and the ETA button on")
+  bar.button._scripts.OnClick(bar.button)
+  check(chatSent[#chatSent].msg == L.ETA_MESSAGE_ABOUT:format("Menethil Harbor", "1 min 30 s"),
+    "an estimate is shared as approximate")
   taxi.pos = { 0, 0.2 }
   Advance(1)
   Frame(win, 1 / 60)
@@ -1684,7 +1687,7 @@ do
   Frame(win, 1 / 60)
   check(Game.flight.expected == nil and fillAt(0.2) and bar.eta._text == L.FLIGHT_ETA_ABOUT:format("1:20"),
     "learned pace: an approximate time left with no position")
-  check(bar.button._alpha == 0.4, "learned pace: the ETA is not shared")
+  check(bar.button._alpha == 1, "learned pace: the ETA can be shared")
   land()
   inGroup = false
   reset()

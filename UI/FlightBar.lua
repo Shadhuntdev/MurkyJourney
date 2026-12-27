@@ -38,7 +38,7 @@ local RATE_SAMPLES_PACED = 10  -- more when a learned pace already gives a stead
 -- path's coordinates are taken as another space (old clients' taxi map); check in game.
 local OFF_ROUTE = 0.1
 
--- parent: the window's flight slot (FIELD_W x HEIGHT); game: controller with ShareETA().
+-- parent: the window's flight slot (FIELD_W x HEIGHT); game: controller with ShareETA(left, about).
 function FlightBar.Create(parent, game)
   local self = setmetatable({}, FlightBar)
   local w = parent:GetWidth() - BUTTON_W - GAP
@@ -73,7 +73,7 @@ function FlightBar.Create(parent, game)
   eta:SetJustifyH("RIGHT")
   self.eta = eta
 
-  local button = Widgets.Button(parent, L.ETA_BUTTON, BUTTON_W, FlightBar.HEIGHT, function() game:ShareETA() end, 13, "primary")
+  local button = Widgets.Button(parent, L.ETA_BUTTON, BUTTON_W, FlightBar.HEIGHT, function() game:ShareETA(self.left, self.about) end, 13, "primary")
   button:SetPoint("TOPRIGHT")
   button.tooltip = L.ETA_TIP
   self.button = button
@@ -144,6 +144,7 @@ function FlightBar:Update(elapsed)
       or pleft or Flight.EstimateLeft(f.along, elapsed)
     estimate = true
   end
+  self.left, self.about = left, estimate   -- what the button shares
   local x
   if p then
     self.fill:SetAlpha(1)
@@ -170,6 +171,5 @@ function FlightBar:Update(elapsed)
   else
     self.eta:SetText((estimate and L.FLIGHT_ETA_ABOUT or L.FLIGHT_ETA):format(Flight.Clock(left)))
   end
-  -- only a known time is shared; an estimate stays on the bar
-  self.button:SetEnabled(f.expected ~= nil and f.to ~= nil and second > 0 and API.GroupChannel() ~= nil)
+  self.button:SetEnabled(left ~= nil and f.to ~= nil and second > 0 and API.GroupChannel() ~= nil)
 end
