@@ -7,6 +7,14 @@ and this project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-27
+
+### Added
+- For development: `scripts/play.py` plays the game in a desktop window, without WoW.
+
+### Fixed
+- **Share ETA** stayed off in a group on a route flown for the first time, even with a time left on the bar. It now shares that estimate and says it is approximate ("Arriving at Auberdine in about 52 s.").
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

@@ -644,17 +644,17 @@ function Game:OnLanding(record)
   end
 end
 
--- Flight bar button: the time left, to the party or raid.
-function Game:ShareETA()
+-- Flight bar button: the time left on the bar, to the party or raid.
+-- about: it is an estimate (a route not flown before), and the message says so.
+function Game:ShareETA(left, about)
   local flight = self.flight
   local channel = API.GroupChannel()
-  if not (flight and flight.to and flight.expected and channel) then
+  if not (flight and flight.to and left and channel) then
     return
   end
-  local _, left = MJ.Flight.Progress(flight.expected, GetTime() - flight.start)
   local s = MJ.Flight.Seconds(left)
   local time = s >= 60 and L.ETA_MIN_SEC:format(math.floor(s / 60), s % 60) or L.ETA_SEC:format(s)
-  API.SendChat(L.ETA_MESSAGE:format(flight.to, time), channel)
+  API.SendChat((about and L.ETA_MESSAGE_ABOUT or L.ETA_MESSAGE):format(flight.to, time), channel)
 end
 
 -- Options > AddOns checkbox and /murky flight on|off.
